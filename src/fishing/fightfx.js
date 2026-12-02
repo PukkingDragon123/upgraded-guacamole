@@ -24,6 +24,7 @@
 //   const fx = new FightFX(F); fx.begin(B); fx.update(dt); fx.fight(B, dt); fx.draw(ctx) [world transform]
 //   fx.lunge(B, L), fx.shock(grade, chain), fx.hookset(B), fx.leap(x, surfY, power), fx.surfaceThrash(f, power),
 //   fx.flexTip(rx, ry, mx, my) -> [x, y] (the rod tip bent toward the fish), fx.lineBuzz (px of line vibration)
+//   [feel35] fx.plop(x, power) (a lure / cast entering the water), fx.lureBubbles(x, y, n)
 
 import { TAU, clamp, clamp01, lerp, hash2 } from '../core/math.js';
 import { makeCanvas, ctxOf } from '../core/canvas.js';
@@ -534,6 +535,30 @@ export class FightFX {
     this.ripple(x, y, p); this.ripple(x, y, p * 0.8, 0.18); this.ripple(x, y, p * 0.6, 0.38);
     for (let i = 0; i < Math.round(14 * p); i++) this.spawn(BUBBLE, x + (Math.random() - 0.5) * 20, y + 4 + Math.random() * 16, (Math.random() - 0.5) * 20, -(20 + Math.random() * 30), 1.2, Math.random() < 0.4 ? 2 : 1, C_FOAM);
     this.kick(x, 120 + 60 * p, 14 + 4 * p); // it leaves the water: the surface heaves up
+  }
+
+  // [feel35] The lure plopping in (a cast, or the dangling lure dipped in): a small crown, a few beads, ripple lines
+  // running out along the surface, a puff of bubbles under it. power ~0.3 (a dip) .. 1 (a long cast).
+  plop(x, power = 0.6) {
+    const lv = this.levelAt(x);
+    if (lv === null) return;
+    const p = clamp(power, 0.2, 1.2);
+    this.crown(x, lv, 0.3 + p * 0.45);
+    const nd = Math.round(4 + 7 * p);
+    for (let i = 0; i < nd; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6, sp = (50 + Math.random() * 70) * (0.6 + p * 0.5);
+      this.spawn(DROP, x + (Math.random() - 0.5) * 3, lv - 1, Math.cos(a) * sp, Math.sin(a) * sp, 1, 1, Math.random() < 0.5 ? C_WHITE : C_PALE);
+    }
+    for (let i = 0; i < 2; i++) this.spawn(FOAM, x + (Math.random() - 0.5) * 5, lv, (Math.random() - 0.5) * 16, 0, 0.8 + Math.random() * 0.5, 2, C_WHITE);
+    this.ripple(x, lv, 0.35 + p * 0.4);
+    if (p > 0.6) this.ripple(x, lv, p * 0.35, 0.22);
+    for (let i = 0; i < Math.round(3 + 4 * p); i++) this.spawn(BUBBLE, x + (Math.random() - 0.5) * 4, lv + 3 + Math.random() * 6, (Math.random() - 0.5) * 10, -(10 + Math.random() * 18), 0.7 + Math.random() * 0.4, Math.random() < 0.3 ? 2 : 1, C_FOAM);
+    this.kick(x, -(26 + 34 * p), 4 + 3 * p);
+  }
+
+  // [feel35] a few bubbles off a sinking / twitching lure
+  lureBubbles(x, y, n = 1) {
+    for (let i = 0; i < n; i++) this.spawn(BUBBLE, x + (Math.random() - 0.5) * 3, y + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 8, -(8 + Math.random() * 14), 0.6 + Math.random() * 0.4, 1, C_FOAM);
   }
 
   // The haul to the surface before the leap: quick small splashes.

@@ -24,7 +24,7 @@ import {
   itemPreview, drawItemPreview, emotePose,
 } from '../gfx/character.js';
 import { BOAT_TIERS, BOAT_PARTS, BOAT_PART_SLOTS, renderBoatPreview, resolveParts, ensureBoat } from '../world/boatmodels.js';
-import { drawAeroButton, drawAeroSurface, aeroSurface, aeroCached, drawGlossOrb, drawAeroCoin, drawSparkle, drawTitle, fmtAero, AERO, CURRENCY, pixelBubbleTag } from './aero.js';
+import { drawAeroButton, drawAeroSurface, aeroSurface, aeroCached, drawGlossOrb, drawAeroCoin, drawSparkle, drawTitle, fmtAero, AERO, CURRENCY, pixelBubbleTag, pixelBubble, pixelShadow, pixelRoundFill } from './aero.js'; // [round35]
 import { getBigIcon } from '../gfx/bigicons.js';
 import { unlocked as labUnlocked } from '../game/lab.js';
 import { gems, canSpendGems, spendGems, GEM_NAME } from '../game/gems.js';
@@ -100,8 +100,7 @@ function gemIcon() {
   return ic && ic.width > 1 ? ic : glyph('gem', 1);
 }
 function checkBadge(ctx, x, y) {
-  ctx.fillStyle = AERO.ink; ctx.fillRect(x, y, 10, 10);
-  ctx.fillStyle = '#5cc832'; ctx.fillRect(x + 1, y + 1, 8, 8);
+  pixelBubble(ctx, x + 5, y + 5, 5, { tone: 'green', iris: false, gloss: false }); // [round35] a round check bubble
   ctx.fillStyle = '#ffffff';
   for (const [px, py] of [[2, 4], [3, 5], [4, 4], [5, 3], [6, 2], [3, 4]]) ctx.fillRect(x + 1 + px, y + 1 + py, 1, 1);
 }
@@ -316,8 +315,7 @@ export class WardrobePanel {
     const press = inp.pressed;
     if (this.confirm) inp.pressed = false;
     // soft drop shadow
-    ctx.fillStyle = rgba('#03183a', 0.22);
-    ctx.fillRect(r.x + 6, r.y + r.h, r.w - 10, 3); ctx.fillRect(r.x + r.w, r.y + 6, 3, r.h - 10);
+    pixelShadow(ctx, r.x, r.y, r.w, r.h, 3, 3, { r: 10, alpha: 0.22 }); // [round35] rounded drop shadow
     // the boutique + the character (or the boat) on the turntable
     const room = drawWardrobeRoom(ctx, scene, this.t, { spin: this.yaw });
     const stage = { x: scene.x, y: r.y + 30, w: col.x - 6 - scene.x, h: scene.y + scene.h - (r.y + 30) };
@@ -468,7 +466,7 @@ export class WardrobePanel {
       const gl = glyph(id);
       const bob = active ? Math.round(Math.sin(this.t * 4)) : 0;
       ctx.drawImage(gl, Math.round(x + (cw - gl.width) / 2), Math.round(y + (ch - gl.height) / 2) + bob - (hov && !active ? 1 : 0));
-      if (this.slotHasNew(id)) { ctx.fillStyle = AERO.ink; ctx.fillRect(x + cw - 7, y + 1, 6, 6); ctx.fillStyle = '#ff5a6a'; ctx.fillRect(x + cw - 6, y + 2, 4, 4); ctx.fillStyle = '#ffd0d4'; ctx.fillRect(x + cw - 6, y + 2, 1, 1); }
+      if (this.slotHasNew(id)) pixelBubble(ctx, x + cw - 4, y + 4, 3, { tone: 'red', iris: false }); // [round35] a round 'new' dot
       if (hov) ui.tip = id === 'boat' ? 'Boat' : WARDROBE_SLOTS.find((s) => s.id === id)?.name;
       if (ui.clicked(rr) && !active) {
         this.tab = id;
@@ -509,8 +507,8 @@ export class WardrobePanel {
     if (maxScroll > 0) {
       const th = Math.max(14, (b.h * b.h) / (b.h + maxScroll));
       const ty = b.y + (sc / maxScroll) * (b.h - th);
-      ctx.fillStyle = 'rgba(12,58,82,0.15)'; ctx.fillRect(b.x + b.w - 2, b.y, 2, b.h);
-      ctx.fillStyle = '#2fa8e8'; ctx.fillRect(b.x + b.w - 2, Math.round(ty), 2, Math.round(th));
+      pixelRoundFill(ctx, b.x + b.w - 3, b.y, 3, b.h, 'pill', 'rgba(12,58,82,0.15)'); // [round35] pill scrollbar
+      pixelRoundFill(ctx, b.x + b.w - 3, Math.round(ty), 3, Math.round(th), 'pill', '#2fa8e8');
     }
     if (hovItem) {
       ui.tip = hovItem.name;
@@ -534,8 +532,7 @@ export class WardrobePanel {
     const lift = hov ? -1 : 0;
     drawAeroButton(ctx, c.x, c.y, c.w, c.h, { tone: sel ? 'sky' : worn ? 'white' : 'frost', state: hov ? 'hover' : 'normal', radius: 5 });
     // rarity band along the bottom
-    ctx.fillStyle = it.rarity === 'common' ? '#b8c6d4' : R.color;
-    ctx.fillRect(c.x + 4, c.y + c.h - 5 + lift, c.w - 8, 2);
+    pixelRoundFill(ctx, c.x + 5, c.y + c.h - 6 + lift, c.w - 10, 3, 'pill', it.rarity === 'common' ? '#b8c6d4' : R.color); // [round35]
     if (it.rarity === 'legendary' || it.rarity === 'epic') drawSparkle(ctx, c.x + c.w - 7, c.y + c.h - 10 + lift, 1, 0.6 + 0.4 * Math.sin(t * 4 + c.x), it.rarity === 'legendary' ? '#fff2a0' : '#ffe0ff');
     const cx = c.x + c.w / 2;
     const a0 = ctx.globalAlpha;
@@ -668,8 +665,7 @@ export class WardrobePanel {
     const g = this.game, c = this.confirm, st = g.state;
     c.t += dt;
     const k = Math.min(1, c.t * 5);
-    ctx.fillStyle = rgba('#04203e', 0.42 * k);
-    ctx.fillRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+    pixelRoundFill(ctx, r.x + 4, r.y + 4, r.w - 8, r.h - 8, 6, rgba('#04203e', 0.42 * k)); // [round35]
     const w = 236, h = 100, x = Math.round(r.x + (r.w - w) / 2), y = Math.round(r.y + (r.h - h) / 2 + (1 - (ease.outBack ? ease.outBack(k) : k)) * 10);
     const box = { x, y, w, h };
     drawAeroSurface(ctx, x, y, w, h, { tone: 'frost', r: 8, gloss: 0.4, glossH: 14, curve: 2, rim: 0.9, glow: 0.4, depth: 2, block: 4, seed: 263 });
@@ -770,7 +766,7 @@ export class WardrobePanel {
       const hov = ui.hover(r) && !this.confirm, own = this.partOwned(this.boatSlot, p), worn = parts[this.boatSlot] === p.id, sel = this.selPartLock === p;
       const R = RARITY[p.rarity] || RARITY.common;
       drawAeroButton(ctx, x, y, cw, chh, { tone: sel ? 'sky' : worn ? 'white' : 'frost', state: hov ? 'hover' : 'normal', radius: 5 });
-      ctx.fillStyle = p.rarity === 'common' ? '#b8c6d4' : R.color; ctx.fillRect(x + 4, y + chh - 5, cw - 8, 2);
+      pixelRoundFill(ctx, x + 5, y + chh - 6, cw - 10, 3, 'pill', p.rarity === 'common' ? '#b8c6d4' : R.color); // [round35]
       const a0 = ctx.globalAlpha;
       if (!own) ctx.globalAlpha = a0 * 0.55;
       this.drawPartIcon(ctx, this.boatSlot, p, x + cw / 2, y + chh / 2 - 1);

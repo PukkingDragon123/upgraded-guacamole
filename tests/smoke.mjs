@@ -10,6 +10,7 @@
 // seal's hint helper for a tip. Then it opens every panel, travels to all seven oceans and checks that the console
 // stayed clean. [tut16] The fight is the forced fishing lesson (reel, ease off, surge, zap, land: each step waits
 // until it is done; a missed zap is handed back, so the scripted fight zaps again during the zap step).
+// [menu35] It starts at the title menu and clicks New Game (tests that must skip it pass ?nomenu or ?skipintro).
 // Optional systems are feature-detected so the test only fails on real breakage. Screenshots land in
 // tests/out/. Ownership: Guide agent; the Fishing agent may edit the scripted fight (marked below).
 import { createRequire } from 'node:module';
@@ -71,6 +72,26 @@ await until(() => !!window.FISHTOP, 20000);
 check('game booted', await G('!!g && g.screen.W > 0'), await G('g.screen.W + "x" + g.screen.H'));
 await G(`(window.__ev = {}, ['coinCollected', 'labStarted', 'baitBought', 'baitDownloaded', 'hooked', 'caught', 'escaped', 'revealDone', 'kept', 'tutorialDone'].forEach((e) => g.on(e, () => { window.__ev[e] = (window.__ev[e] || 0) + 1; })), true)`);
 const ev = (e) => G(`(window.__ev['${e}'] || 0)`);
+
+// ---------------------------------------------------------------- [menu35] the title menu (clicked through)
+// The cinematic title menu shows on every launch (?nomenu / ?skipintro skip it). A fresh save has no Continue: the
+// smoke clicks New Game with the mouse, cuts the camera swoop short with Enter, and the 3D opening takes over.
+const hasMenu = await G('!!(g.menu && g.menu.active)');
+check('title menu shows', hasMenu, String(await G('g.menu && g.menu.phase')));
+if (hasMenu) {
+  const mReady = await until(() => { const m = window.FISHTOP.menu; return !m || m.ready; }, 90000);
+  check('title menu scene + fish title build', mReady, `gl=${await G('g.menu && g.menu.scene.gl')}`);
+  await G('g.menu && g.menu.seek(6)'); // past the opening push-in: the title is formed and the buttons are in
+  await wait(1500);
+  await shot('00-title-menu.png');
+  check('fresh save: no Continue button', await G('!g.menu.hasSave && !g.menu.buttonRect("continue") && !!g.menu.buttonRect("new")'));
+  const r = await G('g.menu.buttonRect("new")');
+  await clickRect(r);
+  const left = await until(() => { const m = window.FISHTOP.menu; return !m || m.phase !== 'menu'; }, 20000);
+  check('New Game clicked', left, String(await G('g.menu && g.menu.phase')));
+  await wait(400); await page.keyboard.press('Enter');
+  await until(() => !!(window.FISHTOP.tutorial && window.FISHTOP.tutorial.intro), 60000);
+}
 
 // ---------------------------------------------------------------- the 3D opening
 const hasIntro = await G('!!(g.tutorial && g.tutorial.intro)');

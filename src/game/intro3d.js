@@ -76,10 +76,10 @@ const BEATS = ['seal', 'boat', 'fish', 'final'];
 
 // ------------------------------------------------------------------------------------------------ the world
 // Units: one boat voxel. X right, Y up (0 = the sea), Z toward the opening camera (it flies toward -Z).
-const SUN = norm3([-0.38, 0.47, -0.8]);        // the visible sun: high front-left (flares, rays, glitter)
-const LIGHT = norm3([-0.45, 0.78, 0.44]);      // the key light shading the voxels: front-lit Aero look
-const SUN_COL = [2.1, 1.92, 1.66];
-const ISLE = { x: 0, z: -2250, vox: 10, NX: 240, NY: 46, NZ: 104, sink: 3 }; // sink: voxel rows under the sea (the shelf)
+export const SUN = norm3([-0.38, 0.47, -0.8]);        // the visible sun: high front-left (flares, rays, glitter)
+export const LIGHT = norm3([-0.45, 0.78, 0.44]);      // the key light shading the voxels: front-lit Aero look
+export const SUN_COL = [2.1, 1.92, 1.66];
+export const ISLE = { x: 0, z: -2250, vox: 10, NX: 240, NY: 46, NZ: 104, sink: 3 }; // sink: voxel rows under the sea (the shelf)
 const SEAL_A = [-60, 3, 300];   // the guide's spots: popping out of the sea, by the boat, under water, at the logo
 const SEAL_B = [-38, 6, 42];
 const SEAL_C = [66, -54, -59];
@@ -160,7 +160,7 @@ function spline(keys, t) {
 }
 
 // ------------------------------------------------------------------------------------------- voxel models
-function islandModel() {
+export function islandModel() {
   const { NX, NY, NZ } = ISLE;
   const m = new VoxelModel(NX, NY, NZ);
   const C = (c, o = {}) => m.color(c, { jitter: 0.035, spec: 0.35, specPow: 10, ...o });
@@ -214,7 +214,7 @@ function islandModel() {
   return { m, hmap, at };
 }
 
-function turbineModel() {
+export function turbineModel() {
   const m = new VoxelModel(11, 70, 11);
   const w = m.color('#f4fbff', { spec: 0.9, specPow: 18, smooth: 1, jitter: 0.01 }), g = m.color('#d6e6f2', { spec: 0.6 });
   const aq = m.color('#2fd3e8', { spec: 1, emissive: 0.35 });
@@ -224,7 +224,7 @@ function turbineModel() {
   return m;
 }
 
-function rotorModel() {
+export function rotorModel() {
   const m = new VoxelModel(61, 61, 5);
   const w = m.color('#ffffff', { spec: 1, specPow: 20, smooth: 1, jitter: 0.01 }), tip = m.color('#2fd3e8', { spec: 1, emissive: 0.3 });
   const hub = m.color('#c8d8e6', { spec: 1 });
@@ -242,7 +242,7 @@ function rotorModel() {
   return m;
 }
 
-function cityModel() {
+export function cityModel() {
   const m = new VoxelModel(44, 60, 44);
   const glass = ['#7fe6ff', '#4cc8f4', '#2a9ae0', '#bff6ff'].map((c) => m.color(c, { spec: 1.3, specPow: 24, smooth: 1, jitter: 0.02 }));
   const win = m.color('#ffffff', { emissive: 0.7, spec: 1 }), lime = m.color('#9ef05a', { spec: 0.6 }), base = m.color('#e8f6ff', { spec: 0.5 });
@@ -260,7 +260,7 @@ function cityModel() {
   return m;
 }
 
-function globeModel() {
+export function globeModel() {
   const R = 22, n = R * 2 + 3;
   const m = new VoxelModel(n, n, n);
   const sea = m.color('#2fc8f0', { spec: 1.2, specPow: 20, smooth: 1, emissive: 0.15 });
@@ -277,7 +277,7 @@ function globeModel() {
   return m;
 }
 
-function cloudModel(seed) {
+export function cloudModel(seed) {
   const r = new RNG(seed);
   const m = new VoxelModel(44, 18, 26);
   const W = m.color('#ffffff', { spec: 0.2, emissive: 0.45 }), G = m.color('#eef8ff', { spec: 0.1, emissive: 0.3 }), B = m.color('#cfe8ff', { emissive: 0.2 });
@@ -289,7 +289,7 @@ function cloudModel(seed) {
   return m;
 }
 
-function bobberModel() {
+export function bobberModel() {
   const m = new VoxelModel(9, 13, 9);
   const red = m.color('#ff3a4a', { spec: 1.2, specPow: 20, smooth: 1 }), white = m.color('#ffffff', { spec: 1.2, specPow: 20, smooth: 1 });
   const stick = m.color('#ffd23a', { emissive: 0.6 });

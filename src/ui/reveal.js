@@ -15,7 +15,7 @@ import { drawFishRig } from '../gfx/fishrig.js';
 import { glowSprite, gbubbleSprite } from '../gfx/particles.js';
 import { traitList, valueMultiplier } from '../fish/traits.js';
 import { RELEASE_VALUE } from '../game/shopdata.js';
-import { drawAeroPanel, drawGlossOrb, drawAeroCoin, pixelRectPath, pixelGradient } from './aero.js';
+import { drawAeroPanel, drawGlossOrb, drawAeroCoin, pixelRectPath, pixelGradient, pixelRoundFill } from './aero.js';
 import { glossText, drawGlassPill, glossFor, word3D } from '../fishing/cinematics.js';
 import { centerRect } from './ui.js';
 import { drawTrophy } from '../fishing/boss.js'; // [phase9:fishing] boss catches
@@ -208,7 +208,7 @@ export class RevealPanel {
     // ---- the card: glossy glass body with a sky-blue sun burst inside
     drawAeroPanel(ctx, r.x, r.y, W, H, { tone: 'sky', radius: Math.round(12 * k), bubbles: 0, sparkle: 0 });
     ctx.save();
-    pixelRectPath(ctx, r.x + 4, r.y + 4, W - 8, H - 8, 9); // [pixui30] stepped clip + banded sky
+    pixelRectPath(ctx, r.x + 4, r.y + 4, W - 8, H - 8, Math.max(4, Math.round(12 * k) - 3)); // [round35] rounded clip (matches the panel) + banded sky
     ctx.clip();
     const sky = pixelGradient(ctx, 0, r.y, 0, r.y + H, [[0, '#1e8fe0'], [0.45, '#59c3ff'], [0.8, '#bfeaff'], [1, '#e8fbff']], 6);
     ctx.fillStyle = sky;
@@ -331,8 +331,7 @@ export class RevealPanel {
     }
     // camera flash when the card appears
     if (t < 0.3) {
-      ctx.fillStyle = rgba('#ffffff', (1 - t / 0.3) * 0.7);
-      ctx.fillRect(r.x - 6, r.y - 6, W + 12, H + 12);
+      pixelRoundFill(ctx, r.x - 6, r.y - 6, W + 12, H + 12, Math.round(12 * k) + 6, rgba('#ffffff', (1 - t / 0.3) * 0.7)); // [round35]
     }
     // ---- icon orbs: keep (tank) / release (+Aero)
     const full = g.tankCount() >= g.stats.tankCap;

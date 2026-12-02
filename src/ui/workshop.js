@@ -20,7 +20,7 @@ import {
 } from '../build/workshop.js';
 import { ROD_BY_ID, ROD_STAT_KEYS, TACKLE_BY_ID, TACKLE_SLOTS, TACKLE_SLOT_NAMES, PERKS, ensureRods, equipRod, equipTackle, ownsRod, ownsTackle, rodStatsOf, rodLevel, MAX_ROD_LEVEL } from '../game/rods.js';
 import { lineLabel } from '../fishing/line.js'; // [crate26] line length
-import { aeroSurface, aeroCached, drawAeroFrame, drawAeroCard, drawAeroCoin, fmtAero, drawAeroGlow, drawAeroBadge, pixelBubbleTag } from './aero.js';
+import { aeroSurface, aeroCached, drawAeroFrame, drawAeroCard, drawAeroCoin, fmtAero, drawAeroGlow, drawAeroBadge, pixelBubbleTag, pixelRoundFill, pixelRect, pixelBubble, drawAeroBar } from './aero.js';
 import { panelRect } from './ui.js';
 import { gemSkipButton } from './gemui.js'; // [cur26]
 import { wsSkipCost, wsSkip } from '../game/skips.js'; // [cur26]
@@ -209,7 +209,7 @@ export class WorkshopPanel {
       const tone = sel ? 'aqua' : hov ? 'white' : 'frost';
       if (open && chk.ok) drawAeroGlow(ctx, x + TW / 2, y + TH / 2, 42, '#c8ff7a', 0.25 + 0.15 * Math.sin(t * 3 + i));
       ctx.drawImage(aeroCached(`wstile|${TW}|${TH}|${tone}`, () => aeroSurface(TW, TH, { tone, r: 8, gloss: 0.6, glossH: 16, rim: 0.9, glow: 0.4 })), x, y);
-      ctx.fillStyle = open ? col : '#aab8c6'; ctx.fillRect(x + 4, y + TH - 7, TW - 8, 3);
+      pixelRoundFill(ctx, x + 5, y + TH - 7, TW - 10, 3, 'pill', open ? col : '#aab8c6'); // [round35]
       ctx.globalAlpha = open ? 1 : 0.35;
       const bob = sel ? Math.round(Math.sin(t * 3) * 1.5) : 0;
       drawRef(ctx, rc.icon, x + TW / 2, y + 30 + bob, 40, t);
@@ -228,7 +228,7 @@ export class WorkshopPanel {
         const owned = chk.owned || (rc.out?.type === 'rodlevel' && rc.maxed);
         if (owned) { const ic = getUiIcon('check'); if (ic) ctx.drawImage(ic, x + TW - 14, y + 4); }
         else if (chk.queued) { const ic = getUiIcon('clock'); if (ic) ctx.drawImage(ic, x + TW - 14, y + 4); }
-        else if (chk.ok) { ctx.fillStyle = '#4cd06a'; ctx.fillRect(x + TW - 11, y + 5, 6, 6); ctx.fillStyle = '#c8ffb0'; ctx.fillRect(x + TW - 11, y + 5, 3, 2); }
+        else if (chk.ok) pixelBubble(ctx, x + TW - 8, y + 8, 3.5, { tone: 'green', iris: false }); // [round35] a ready bubble
         if (!st.workshop.seen[rc.id] && !owned) { pixelBubbleTag(ctx, x + 3, y + 3, 'NEW'); } // [bubble34]
         if (rc.time) drawText(ctx, fmtT(rc.time), x + 5, y + TH - 34, { font: 'small', color: INK_SOFT });
       }
@@ -237,8 +237,8 @@ export class WorkshopPanel {
     ctx.restore();
     if (maxScroll > 0) {
       const k = this.scroll / maxScroll, bh = Math.max(20, area.h * (area.h / (rows * (TH + gap))));
-      ctx.fillStyle = 'rgba(12,58,82,0.2)'; ctx.fillRect(R.x + R.w - 6, area.y, 3, area.h);
-      ctx.fillStyle = '#2fb8e8'; ctx.fillRect(R.x + R.w - 6, Math.round(area.y + (area.h - bh) * k), 3, Math.round(bh));
+      pixelRoundFill(ctx, R.x + R.w - 6, area.y, 3, area.h, 'pill', 'rgba(12,58,82,0.2)'); // [round35] pill scrollbar
+      pixelRoundFill(ctx, R.x + R.w - 6, Math.round(area.y + (area.h - bh) * k), 3, Math.round(bh), 'pill', '#2fb8e8');
     }
     if (!list.length) drawText(ctx, 'Nothing here yet!', R.x + R.w / 2, R.y + R.h / 2, { font: 'big', align: 'center', color: INK_SOFT });
   }
@@ -282,7 +282,7 @@ export class WorkshopPanel {
     for (let i = 0; i < n; i++) {
       const x = R.x + 10 + i * (sw + 6), y = R.y + 16, h = R.h - 22;
       const e = W.queue[i];
-      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, y, sw, h);
+      pixelRoundFill(ctx, x, y, sw, h, 6, 'rgba(255,255,255,0.12)'); // [round35]
       if (!e) { drawText(ctx, 'empty bench', x + sw / 2, y + h / 2 - 3, { font: 'small', align: 'center', color: 'rgba(191,234,255,0.6)' }); continue; }
       const k = wsProgress(e), rem = wsRemaining(e);
       // the little hammering animation
@@ -295,9 +295,7 @@ export class WorkshopPanel {
       const roomy = sw >= 190, bw0 = sw - (roomy ? 152 : 100); // [cur26] room for the gem Skip button beside the Aero Bucks rush
       while (measureText(nm, 'small') > bw0 && nm.length > 3) nm = nm.slice(0, -1);
       drawText(ctx, nm, x + 44, y + 4, { font: 'small', color: '#ffffff' });
-      ctx.fillStyle = '#0a2440'; ctx.fillRect(x + 44, y + 15, bw0, 7);
-      ctx.fillStyle = '#ffb43c'; ctx.fillRect(x + 45, y + 16, Math.round((bw0 - 2) * k), 5);
-      ctx.fillStyle = '#ffe8b0'; ctx.fillRect(x + 45, y + 16, Math.round((bw0 - 2) * k), 1);
+      drawAeroBar(ctx, x + 44, y + 15, bw0, 7, k, { color: '#ffb43c', back: '#0a2440' }); // [round35] capsule bar
       drawText(ctx, fmtT(rem), x + 44, y + 25, { font: 'small', color: '#bfeaff' });
       const cost = wsRushCost(e);
       const gc = wsSkipCost(e); // [cur26] Byte Gems skip
@@ -328,9 +326,7 @@ export class WorkshopPanel {
     const rn = RARITY[rc.rarity]?.name || '';
     // [polish32] a square tag with a dark rim; common's pale grey gets its dark ink so the word reads
     const tagC = rc.rarity === 'common' || !rc.rarity ? '#8496aa' : col, tagW = measureText(rn, 'small') + 10;
-    ctx.fillStyle = shade(tagC, -0.5); ctx.fillRect(x - 1, y - 1, tagW + 2, 13);
-    ctx.fillStyle = tagC; ctx.fillRect(x, y, tagW, 11);
-    ctx.fillStyle = mix(tagC, '#ffffff', 0.45); ctx.fillRect(x, y, tagW, 1);
+    pixelRect(ctx, x - 1, y - 1, tagW + 2, 13, 'pill', tagC, { outline: shade(tagC, -0.5), hi: mix(tagC, '#ffffff', 0.45) }); // [round35] pill tag
     drawText(ctx, rn.toUpperCase(), x + 5, y + 3, { font: 'small', color: '#ffffff', shadow: shade(tagC, -0.6) });
     if (rc.time) drawText(ctx, `${fmtT(rc.time)} craft`, x + w, y + 2, { font: 'normal', align: 'right', color: INK_SOFT });
     y += 16;
@@ -395,10 +391,12 @@ export class WorkshopPanel {
         if (ic) ctx.drawImage(ic, x, y - 1);
         drawText(ctx, k.label, x + 13, y, { font: 'small', color: INK_SOFT });
         const bx = x + 70, bw = w - 116;
-        ctx.fillStyle = '#d4e6f2'; ctx.fillRect(bx, y + 1, bw, 6);
-        if (v2 !== null) { ctx.fillStyle = '#8ae84a'; ctx.fillRect(bx, y + 1, Math.round(bw * kk(v2)), 6); }
-        ctx.fillStyle = '#2fb8e8'; ctx.fillRect(bx, y + 1, Math.round(bw * kk(v)), 6);
-        ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(bx, y + 1, Math.round(bw * kk(v)), 2);
+        // [round35] pill stat bars
+        pixelRoundFill(ctx, bx, y + 1, bw, 6, 'pill', '#d4e6f2');
+        if (v2 !== null) pixelRoundFill(ctx, bx, y + 1, Math.max(4, Math.round(bw * kk(v2))), 6, 'pill', '#8ae84a');
+        const fv = Math.max(4, Math.round(bw * kk(v)));
+        pixelRoundFill(ctx, bx, y + 1, fv, 6, 'pill', '#2fb8e8');
+        if (fv > 6) { ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(bx + 2, y + 2, fv - 4, 1); }
         if (ve !== null) { ctx.fillStyle = '#ff5a3a'; ctx.fillRect(bx + Math.round(bw * kk(ve)) - 1, y - 1, 2, 10); }
         const fmt = (q) => (k.key === 'line' ? lineLabel(q) : k.key === 'strength' ? `${Math.round(q)}kg` : k.key === 'resilience' ? `${Math.round(q * 100)}%` : q.toFixed(2));
         drawText(ctx, v2 !== null ? fmt(v2) : fmt(v), x + w, y, { font: 'small', align: 'right', color: v2 !== null ? OK : INK });
@@ -408,7 +406,7 @@ export class WorkshopPanel {
       if (perk && PERKS[perk]) {
         y += 2;
         const p = PERKS[perk];
-        ctx.fillStyle = '#fff2c8'; ctx.fillRect(x, y - 2, w, 22);
+        pixelRoundFill(ctx, x, y - 2, w, 22, 6, '#fff2c8'); // [round35]
         drawText(ctx, `PERK: ${p.name}`, x + 4, y, { font: 'small', color: '#a8680e' });
         drawText(ctx, wrapText(p.desc, w - 8, 'small')[0] || '', x + 4, y + 9, { font: 'small', color: INK });
         y += 24;
@@ -433,7 +431,7 @@ export class WorkshopPanel {
       for (const c of chips) {
         const cw = measureText(c, 'small') + 10;
         if (cx + cw > x + w) { cx = x; y += 13; }
-        ctx.fillStyle = '#d8f5c8'; ctx.fillRect(cx, y, cw, 11);
+        pixelRoundFill(ctx, cx, y, cw, 11, 'pill', '#d8f5c8'); // [round35]
         drawText(ctx, c, cx + 5, y + 3, { font: 'small', color: OK });
         cx += cw + 4;
       }

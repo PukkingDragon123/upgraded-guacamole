@@ -38,7 +38,7 @@ const WAVES = {}; // cached periodic waves / curves
 const warned = new Set();
 const lastPlay = new Map();
 const vols = { master: 0.8, music: 0.55, sfx: 0.8, ambience: 0.6 };
-const S = { night: false, muffle: 0, music: null, amb: undefined, ambOpts: {} };
+const S = { night: false, muffle: 0, music: null, amb: undefined, ambOpts: {}, duck: 1, duckA: 1 }; // [feel35] duck: music / ambience gain
 
 // ---------------------------------------------------------------- utilities
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -210,14 +210,23 @@ function initBuses() {
 
 const curve = (v) => Math.pow(clamp01(v), 1.5);
 const TRIM = { master: 1.6, sfx: 1.25, music: 0.7, amb: 0.8 };
-function applyVolumes(now = false) {
+function applyVolumes(now = false, tc = 0.05) {
   if (!B) return;
-  const set = (param, v) => { if (now) param.value = v; else ramp(param, v); };
+  const set = (param, v) => { if (now) param.value = v; else ramp(param, v, tc); };
   set(B.master.gain, curve(vols.master) * TRIM.master);
   for (const [cat, key] of [['sfx', 'sfx'], ['music', 'music'], ['amb', 'ambience']]) {
-    const v = curve(vols[key]) * TRIM[cat];
+    const v = curve(vols[key]) * TRIM[cat] * (cat === 'music' ? S.duck : cat === 'amb' ? S.duckA : 1); // [feel35] ducked under fights
     set(B[cat].vol.gain, v); set(B[cat].verb.gain, v);
   }
+}
+
+// [feel35] duck(music, amb = music): scales the music / ambience buses (1 = full) with a soft glide, so the fight's
+// SFX sit on top and the music can swell back as the catch nears. Cheap to call every frame (only acts on changes).
+function duck(m = 1, a = m) {
+  m = clamp01(m); a = clamp01(a);
+  if (Math.abs(m - S.duck) < 0.02 && Math.abs(a - S.duckA) < 0.02 && !(m === 1 && S.duck !== 1) && !(a === 1 && S.duckA !== 1)) return;
+  S.duck = m; S.duckA = a;
+  if (B) applyVolumes(false, 0.35);
 }
 
 function applyMuffle() {
@@ -2470,6 +2479,7 @@ export const audio = {
   setVolumes,
   getVolumes: () => ({ ...vols }),
   setMuffle,
+  duck, // [feel35]
   babble,
   setVoices,
   get voicesOn() { return VO.on; },

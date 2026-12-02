@@ -30,6 +30,7 @@ import { HI, HI_ON } from '../gfx/hires.js';
 import { drawText, measureText } from '../gfx/font.js';
 import { word3D } from './cinematics.js';
 import { PAL, pxHalo } from './pixui.js';
+import { pixelRoundFill } from '../ui/aero.js'; // [round35] rounded keycap
 
 const NX = 40, NY = 56, NZ = 46;
 const YAW = 0, PITCH = 24;
@@ -507,12 +508,14 @@ function drawKeycap(ctx, B, L, beat, st, u, S) {
   const ready = B.charges > 0;
   ctx.globalAlpha = ready ? 1 : 0.65;
   const ink = PAL.ink;
-  ctx.fillStyle = ink; ctx.fillRect(kx, ky, kw, kh + 3 * u - down);
+  // [round35] a rounded pixel keycap
+  const kr = 4 * u;
+  pixelRoundFill(ctx, kx, ky, kw, kh + 3 * u - down, kr, ink);
   const top = beat ? '#fffbd0' : '#f0f8ff', mid = beat ? '#ffe46a' : '#c2d6e6', side = beat ? '#c86a06' : '#5a7490';
-  ctx.fillStyle = side; ctx.fillRect(kx + u, ky + kh - 2 * u, kw - 2 * u, 3 * u - down);
-  ctx.fillStyle = mid; ctx.fillRect(kx + u, ky + u, kw - 2 * u, kh - 3 * u);
-  ctx.fillStyle = top; ctx.fillRect(kx + 2 * u, ky + u, kw - 4 * u, Math.round((kh - 3 * u) * 0.5));
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(kx + u, ky + u, kw - 2 * u, u);
+  pixelRoundFill(ctx, kx + u, ky + u, kw - 2 * u, kh + u - down, kr - u, side);
+  pixelRoundFill(ctx, kx + u, ky + u, kw - 2 * u, kh - 3 * u, kr - u, mid);
+  pixelRoundFill(ctx, kx + 2 * u, ky + u, kw - 4 * u, Math.round((kh - 3 * u) * 0.5), kr - 2 * u, top);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(kx + kr, ky + u, kw - 2 * kr, u);
   drawText(ctx, 'SPACE', kx + kw / 2, ky + Math.round((kh - 2 * u - 5 * u) / 2) + u, { font: 'small', align: 'center', scale: u, color: beat ? '#3a1e06' : '#1a3048' });
   ctx.globalAlpha = 1;
 }

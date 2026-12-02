@@ -56,7 +56,7 @@ import { prepProps, propsReady } from './cineprops.js'; // [cine21]
 import { BOSS_BY_ID, BOSS_BY_OCEAN } from '../fish/bosses.js'; // [cine21]
 import { SPECIES_BY_ID } from '../fish/species.js'; // [cine21]
 import { drawFishFit } from './journal.js'; // [cine21]
-import { aeroSurface, drawAeroGlow, drawSparkle, drawFocusBrackets, drawPixelBrackets, drawAeroCoin, pixelGradient } from './aero.js';
+import { aeroSurface, drawAeroGlow, drawSparkle, drawFocusBrackets, drawPixelBrackets, drawAeroCoin, pixelGradient, pixelRoundFill } from './aero.js';
 import { drawAnimIcon, drawPadlock } from './labrows.js';
 import { text3dCanvas } from './pop3d.js';
 import { CHAPTERS, CHAPTER_BY_ID, QUEST_BY_ID, ensureQuests, rewardList } from '../game/quests.js';
@@ -159,7 +159,7 @@ function barArt(W, h, top) {
     g.fillStyle = '#2a8fe0'; g.fillRect(0, top ? ey - D : ey + D, w2, D);
     const sy = top ? h2 - D * 6 : D * 4, S = D * 2;
     for (let x = D * 6; x < w2 - D * 4; x += D * 14) {
-      g.fillStyle = '#0a2a56'; g.fillRect(x - D, sy - D, S + D * 2, S + D * 2);
+      g.fillStyle = '#0a2a56'; g.fillRect(x, sy - D, S, S + D * 2); g.fillRect(x - D, sy, S + D * 2, S); // [round35] round studs
       g.fillStyle = '#3cb4f0'; g.fillRect(x, sy, S, S);
       g.fillStyle = '#e8fbff'; g.fillRect(x, sy, D, D);
     }
@@ -729,9 +729,10 @@ export class QuestCine {
       const done = (b.steps || []).slice(0, b.si ?? 0).filter((s) => s.n).length + (this.dlg.active ? 1 : 0);
       for (let i = 0; i < steps.length; i++) {
         const px = 16 + i * 9, on = i < done;
-        ctx.fillStyle = '#04182e'; ctx.fillRect(px - 1, y - 1, 7, 7);
-        ctx.fillStyle = on ? (i === done - 1 ? '#ffe066' : '#7ad8ff') : '#1d4f86'; ctx.fillRect(px, y, 5, 5);
-        if (on) { ctx.fillStyle = '#ffffff'; ctx.fillRect(px, y, 2, 1); }
+        // [round35] round pixel pips
+        pixelRoundFill(ctx, px - 1, y - 1, 7, 7, 'pill', '#04182e');
+        pixelRoundFill(ctx, px, y, 5, 5, 'pill', on ? (i === done - 1 ? '#ffe066' : '#7ad8ff') : '#1d4f86');
+        if (on) { ctx.fillStyle = '#ffffff'; ctx.fillRect(px + 1, y + 1, 1, 1); }
       }
     }
     ctx.globalAlpha = a0;
@@ -811,8 +812,8 @@ export class QuestCine {
     const col = this.art.NPC_COL[d.npc] || '#8fdcff';
     ctx.drawImage(aeroSurface(w, h, { top: '#3aa4f0', mid: '#1468c0', bot: '#0a3f86', a: [0.97, 0.98], edge: '#04264e', r: 12, gloss: 0.35, glossH: 18, curve: 2, rim: 0.85, glow: 0.5, glowColor: '#7ad8ff', bubbles: 4, seed: 61 }), x, y);
     // a speaker-coloured stripe down the portrait side
-    ctx.fillStyle = shade(col, -0.25); ctx.fillRect(x + 6, y + 10, 3, h - 20);
-    ctx.fillStyle = mix(col, '#ffffff', 0.4); ctx.fillRect(x + 6, y + 10, 1, h - 20);
+    pixelRoundFill(ctx, x + 6, y + 10, 3, h - 20, 'pill', shade(col, -0.25)); // [round35] a pill stripe
+    ctx.fillStyle = mix(col, '#ffffff', 0.4); ctx.fillRect(x + 6, y + 11, 1, h - 22);
     // name plate (in the speaker's colour) on the top edge
     const name = this.art.npcName(d.npc).toUpperCase();
     // [polish32] a deeper plate + an outlined name (white on the pale speaker colours read weakly), centred in a taller tab
@@ -957,8 +958,10 @@ export class QuestCine {
     drawAeroGlow(ctx, x, y, cw * 0.7, '#06264e', 0.45);
     drawWord(ctx, name, T.card, x, y, 1, 1);
     const rw = Math.round(cw * ease.outCubic(clamp01((u - 0.3) / 0.5)));
-    ctx.fillStyle = '#04264e'; ctx.fillRect(Math.round(x - cw / 2) - 1, y + Math.round((c?.height || 30) / 2) + 2, rw + 2, 4);
-    ctx.fillStyle = '#ffd23a'; ctx.fillRect(Math.round(x - cw / 2), y + Math.round((c?.height || 30) / 2) + 3, rw, 2);
+    if (rw > 0) { // [round35] a pill rule
+      pixelRoundFill(ctx, Math.round(x - cw / 2) - 1, y + Math.round((c?.height || 30) / 2) + 2, rw + 2, 4, 'pill', '#04264e');
+      pixelRoundFill(ctx, Math.round(x - cw / 2), y + Math.round((c?.height || 30) / 2) + 3, rw, 2, 'pill', '#ffd23a');
+    }
     const night = !!b.stage?.night?.();
     const time = (night && SETS[ch.id]?.nightTime) || SETS[ch.id]?.time || '';
     if (time && u > 0.45) {
@@ -1277,9 +1280,9 @@ export class QuestCine {
     if (sk > 0) {
       const rw = Math.round((b.title?.w || 200) * 0.8 * ease.outCubic(sk));
       const ry = ty + Math.round((b.title?.h || 40) / 2) + 6;
-      ctx.fillStyle = '#04264e'; ctx.fillRect(Math.round(b.cx - rw / 2) - 1, ry - 1, rw + 2, 4);
-      ctx.fillStyle = '#ffd23a'; ctx.fillRect(Math.round(b.cx - rw / 2), ry, rw, 2);
-      ctx.fillStyle = '#fff6c8'; ctx.fillRect(Math.round(b.cx - rw / 2), ry, rw, 1);
+      pixelRoundFill(ctx, Math.round(b.cx - rw / 2) - 1, ry - 1, rw + 2, 4, 'pill', '#04264e'); // [round35] a pill rule
+      pixelRoundFill(ctx, Math.round(b.cx - rw / 2), ry, rw, 2, 'pill', '#ffd23a');
+      ctx.fillStyle = '#fff6c8'; ctx.fillRect(Math.round(b.cx - rw / 2) + 1, ry, Math.max(0, rw - 2), 1);
       drawAnimIcon(ctx, 'biome:' + ch.ocean, b.cx - Math.round((b.title?.w || 200) * 0.5) - 18, ty, 26, this.t, 0, { hover: 0.4 });
       drawWord(ctx, OCEAN_NAMES[ch.ocean] || ch.ocean, T.sub, b.cx, ry + 16, 1, sk);
       if (!b.fx.sub) { b.fx.sub = 1; try { g.particles?.pixelBurst?.('sparkle', b.cx, ty, 8, { layer: 'ui', ramp: 'gold', w: (b.title?.w || 200) * 0.4, h: 10 }); } catch { /* optional */ } }
@@ -1369,10 +1372,11 @@ export class QuestCine {
     ctx.scale(s, s);
     const w = c ? c.width + 10 : 40, h = c ? c.height + 4 : 16;
     ctx.globalAlpha *= k > 1 ? clamp01(2.2 - k) * 1.2 : 1;
-    ctx.fillStyle = 'rgba(14,74,30,0.85)';
-    ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.fillStyle = 'rgba(120,230,90,0.95)';
-    ctx.fillRect(-w / 2 + 1, -h / 2 + 1, w - 2, 1); ctx.fillRect(-w / 2 + 1, h / 2 - 2, w - 2, 1); ctx.fillRect(-w / 2 + 1, -h / 2 + 1, 1, h - 2); ctx.fillRect(w / 2 - 2, -h / 2 + 1, 1, h - 2);
+    // [round35] a rounded double-ring plate
+    const sx0 = -Math.round(w / 2), sy0 = -Math.round(h / 2);
+    pixelRoundFill(ctx, sx0, sy0, w, h, 6, 'rgba(14,74,30,0.85)');
+    pixelRoundFill(ctx, sx0 + 1, sy0 + 1, w - 2, h - 2, 5, 'rgba(120,230,90,0.95)');
+    pixelRoundFill(ctx, sx0 + 2, sy0 + 2, w - 4, h - 4, 4, '#145a24');
     if (c) ctx.drawImage(c, Math.round(-c.width / 2), Math.round(-c.height / 2));
     else drawText(ctx, 'DONE!', -14, -3, { font: 'small', color: '#ffffff' });
     ctx.restore();

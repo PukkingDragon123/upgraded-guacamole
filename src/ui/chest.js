@@ -22,7 +22,7 @@ import { ITEMS, TIERS, inventory } from '../build/items.js';
 import { drawItem } from '../build/itemdraw.js';
 import { chestOf, crackChest } from '../build/crates.js';
 import { PixFx, partSprite } from '../build/pixart.js';
-import { aeroSurface, aeroCached, drawAeroCoin, fmtAero } from './aero.js';
+import { aeroSurface, aeroCached, drawAeroCoin, fmtAero, pixelRoundFill } from './aero.js'; // [round35]
 import { drawPop3D } from './pop3d.js';
 import { drawCharacter, warmCharacter } from '../gfx/character.js';
 import { CHEST_TOOL, CHEST_POSES, poseT, poseFrameT } from '../gfx/chesttools.js';
@@ -643,7 +643,7 @@ export class ChestPanel {
       const hov = ui.hover(pill);
       ctx.drawImage(aeroCached(`chestskip|${pill.w}|${pill.h}|${hov}`, () => aeroSurface(pill.w, pill.h, { tone: hov ? 'aqua' : 'dark', r: 'pill', gloss: 0.6, glossH: 7, rim: 0.8 })), pill.x, pill.y);
       const fw = Math.round((pill.w - 8) * clamp01(this.skipHold / 0.55));
-      if (fw > 0) { ctx.fillStyle = 'rgba(138,232,74,0.85)'; ctx.fillRect(pill.x + 4, pill.y + 4, fw, pill.h - 8); }
+      if (fw > 0) pixelRoundFill(ctx, pill.x + 4, pill.y + 4, Math.max(pill.h - 8, fw), pill.h - 8, 'pill', 'rgba(138,232,74,0.85)'); // [round35]
       drawText(ctx, 'Hold to skip', pill.x + pill.w / 2, pill.y + Math.round(pill.h / 2) - 3, { align: 'center', color: '#ffffff', shadow: '#0a1e3a' });
     }
     // leave (keeps the chest while it is still closed)
@@ -752,8 +752,8 @@ export class ChestPanel {
     const x = Math.round(c.x + (c.w - w) / 2), y = Math.round(c.y + (c.h - h) / 2);
     ctx.drawImage(aeroCached(`lootcard|${w}|${h}|${col}`, () => aeroSurface(w, h, { tone: 'frost', r: 8, gloss: 0.6, glossH: Math.round(14 * k), rim: 0.9, glow: 0.5, glowColor: col })), x, y);
     if (sx < 0.6) return;
-    ctx.fillStyle = col; ctx.fillRect(x + 4, y + h - Math.round(22 * k), w - 8, Math.round(18 * k));
-    ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x + 4, y + h - Math.round(22 * k), w - 8, 2);
+    pixelRoundFill(ctx, x + 4, y + h - Math.round(22 * k), w - 8, Math.round(18 * k), 5, col); // [round35] rounded rarity band
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x + 7, y + h - Math.round(22 * k), w - 14, 2);
     // rarity pips
     const ri = ['common', 'uncommon', 'rare', 'epic', 'legendary'].indexOf(c.rarity) + 1;
     for (let i = 0; i < ri; i++) ctx.drawImage(partSprite('star', i < ri ? mix(col, '#ffffff', 0.3) : '#8090a0', 1), Math.round(x + w / 2 - ri * 4 + i * 8 - 2), y + 5);

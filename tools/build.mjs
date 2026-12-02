@@ -11,8 +11,10 @@ const minify = process.argv.includes('--minify');
 mkdirSync(join(root, 'dist'), { recursive: true });
 copyFileSync(join(root, 'web/index.html'), join(root, 'dist/index.html'));
 
+const pkgVersion = (() => { try { return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version || 'dev'; } catch { return 'dev'; } })();
 const common = {
   bundle: true,
+  define: { __FISHTOP_VERSION__: JSON.stringify(pkgVersion) }, // [menu35] the title menu's version tag
   format: 'iife',
   target: ['es2020'],
   minify,

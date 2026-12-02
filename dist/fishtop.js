@@ -1570,18 +1570,26 @@
       amb: { in: ambIn, verb: ambVerb, vol: ambVol }
     };
   }
-  function applyVolumes(now11 = false) {
+  function applyVolumes(now11 = false, tc = 0.05) {
     if (!B) return;
     const set = (param, v) => {
       if (now11) param.value = v;
-      else ramp(param, v);
+      else ramp(param, v, tc);
     };
     set(B.master.gain, curve(vols.master) * TRIM.master);
     for (const [cat, key] of [["sfx", "sfx"], ["music", "music"], ["amb", "ambience"]]) {
-      const v = curve(vols[key]) * TRIM[cat];
+      const v = curve(vols[key]) * TRIM[cat] * (cat === "music" ? S.duck : cat === "amb" ? S.duckA : 1);
       set(B[cat].vol.gain, v);
       set(B[cat].verb.gain, v);
     }
+  }
+  function duck(m = 1, a = m) {
+    m = clamp01(m);
+    a = clamp01(a);
+    if (Math.abs(m - S.duck) < 0.02 && Math.abs(a - S.duckA) < 0.02 && !(m === 1 && S.duck !== 1) && !(a === 1 && S.duckA !== 1)) return;
+    S.duck = m;
+    S.duckA = a;
+    if (B) applyVolumes(false, 0.35);
   }
   function applyMuffle() {
     if (!B) return;
@@ -2704,7 +2712,7 @@
       warned = /* @__PURE__ */ new Set();
       lastPlay = /* @__PURE__ */ new Map();
       vols = { master: 0.8, music: 0.55, sfx: 0.8, ambience: 0.6 };
-      S = { night: false, muffle: 0, music: null, amb: void 0, ambOpts: {} };
+      S = { night: false, muffle: 0, music: null, amb: void 0, ambOpts: {}, duck: 1, duckA: 1 };
       rand = (a, b) => a + Math.random() * (b - a);
       pick = (arr) => arr[Math.random() * arr.length | 0];
       chance = (p) => Math.random() < p;
@@ -4232,6 +4240,8 @@
         setVolumes,
         getVolumes: () => ({ ...vols }),
         setMuffle,
+        duck,
+        // [feel35]
         babble,
         setVoices,
         get voicesOn() {
@@ -4422,6 +4432,12 @@
   });
 
   // src/core/math.js
+  function angleDiff(a, b) {
+    let d = (b - a) % TAU;
+    if (d > Math.PI) d -= TAU;
+    if (d < -Math.PI) d += TAU;
+    return d;
+  }
   function hashInt(x) {
     x |= 0;
     x = Math.imul(x ^ x >>> 16, 2146121005);
@@ -13431,8 +13447,8 @@ void main() {
         face(c, ph, s, ox, oy, q) {
           const pts = defaultChainPoints(c, s, ph, ox, oy, 1);
           const ang = Math.atan2(pts[0].y - pts[1].y, pts[0].x - pts[1].x);
-          const scratch5 = new PixelBuffer(1, 1);
-          const f = paintChainHead(c, scratch5, null, pts[0].x, pts[0].y, ang, s, ph);
+          const scratch6 = new PixelBuffer(1, 1);
+          const f = paintChainHead(c, scratch6, null, pts[0].x, pts[0].y, ang, s, ph);
           const last = pts[pts.length - 1];
           return { eyes: f.eyes, mouth: f.mouth, anchors: { mouth: f.nose, top: [pts[0].x, pts[0].y - c.chain.r * s * 2], tail: [last.x, last.y], bottom: [pts[0].x, pts[0].y + c.chain.r * s] } };
         }
@@ -20979,11 +20995,11 @@ void main() {
   function buildPenguin(c, sw) {
     const body = new Part(), eyes = new Part();
     const K2 = rgb01("#1a1e2c"), K22 = rgb01("#2c3346"), Wt = rgb01("#f6f8fc"), Wb = rgb01("#cfd5e2"), O = rgb01("#ff9a2a"), O2 = rgb01("#e0701e");
-    const pose2 = sw % 8;
-    const swim = pose2 === 4 || pose2 === 5 || pose2 === 6;
-    const lean = pose2 === 1 ? 0.12 : pose2 === 2 ? -0.12 : 0;
-    const wing = pose2 === 3 ? 1.1 : swim ? pose2 === 4 ? 0.9 : pose2 === 5 ? -0.5 : -1.2 : 0.15;
-    const foot = pose2 === 1 ? 0.7 : pose2 === 2 ? -0.7 : 0;
+    const pose3 = sw % 8;
+    const swim = pose3 === 4 || pose3 === 5 || pose3 === 6;
+    const lean = pose3 === 1 ? 0.12 : pose3 === 2 ? -0.12 : 0;
+    const wing = pose3 === 3 ? 1.1 : swim ? pose3 === 4 ? 0.9 : pose3 === 5 ? -0.5 : -1.2 : 0.15;
+    const foot = pose3 === 1 ? 0.7 : pose3 === 2 ? -0.7 : 0;
     const rotZ2 = swim ? -Math.PI / 2 : lean;
     const cz = Math.cos(rotZ2), szn = Math.sin(rotZ2);
     const pivot = swim ? [0, 5, 0] : [0, 0, 0];
@@ -22007,8 +22023,8 @@ void main() {
     let c = outCache.get(n2);
     if (c === void 0) {
       const [r, g, b] = unpack(n2);
-      const lum2 = (r * 0.3 + g * 0.59 + b * 0.11) / 255;
-      c = pk2(mix(shade(rgbToHex(r, g, b), -0.82), OUT_INK, 0.45 + Math.max(0, lum2 - 0.6) * 0.9));
+      const lum3 = (r * 0.3 + g * 0.59 + b * 0.11) / 255;
+      c = pk2(mix(shade(rgbToHex(r, g, b), -0.82), OUT_INK, 0.45 + Math.max(0, lum3 - 0.6) * 0.9));
       outCache.set(n2, c);
     }
     return c;
@@ -27456,15 +27472,34 @@ void main() {
     }
     return v;
   }
-  function notchOf(r, w, h) {
-    let n2;
-    if (r === "pill") n2 = h < 10 ? 1 : h < 24 ? 2 : 3;
+  function cornerOf(r, w = 999, h = 999) {
+    const m = Math.floor(Math.min(w, h) / 2);
+    let R8;
+    if (r === "pill") R8 = m;
     else {
       r = r ?? 6;
-      n2 = r <= 0 ? 0 : r <= 2 ? 1 : r <= 9 ? 2 : 3;
+      R8 = r <= 0 ? 2 : Math.round(Math.max(3, Math.min(12, r)));
     }
-    while (n2 > 0 && (n2 * 2 + 1 > w || n2 * 2 + 1 > h)) n2--;
-    return n2;
+    return Math.max(0, Math.min(m, R8));
+  }
+  function cornerInsets(R8) {
+    R8 = Math.max(0, Math.round(R8));
+    if (CORNER[R8]) return CORNER[R8];
+    const v = circleInsets(R8 * 2).slice(0, R8);
+    CORNER[R8] = v;
+    return v;
+  }
+  function roundInsets(w, h, r, shape6 = "rect") {
+    const R8 = typeof r === "number" && r < 0 ? 0 : cornerOf(r, w, h);
+    const key = `${w}|${h}|${R8}|${shape6}`;
+    let v = insMemo.get(key);
+    if (v) return v;
+    const CI = cornerInsets(R8);
+    v = new Int16Array(h);
+    for (let y = 0; y < h; y++) v[y] = shape6 !== "bottom" && y < R8 ? CI[y] : shape6 !== "tab" && h - 1 - y < R8 ? CI[h - 1 - y] : 0;
+    if (insMemo.size > 2e3) insMemo.delete(insMemo.keys().next().value);
+    insMemo.set(key, v);
+    return v;
   }
   function nearestHi2(c) {
     return withHi(c, () => {
@@ -27486,42 +27521,62 @@ void main() {
     const top = rgbOf(o.top || T5.top || "#ffffff"), mid = rgbOf(o.mid || T5.mid || o.top || "#d8f0ff"), bot = rgbOf(o.bot || T5.bot || "#8cc8ec");
     const A2 = o.a || T5.a || [1, 1];
     let edge = rgbOf(o.edge || T5.edge || "#0b4a8a"), edgeA = o.edgeA ?? T5.edgeA ?? 1;
-    if (!o.lightEdge && edge[0] * 0.3 + edge[1] * 0.59 + edge[2] * 0.11 > 170) {
+    if (!o.lightEdge && lum2(edge) > 170) {
       edge = mixC(bot, [4, 20, 50], 0.66);
       edgeA = Math.max(edgeA, 0.9);
     }
     const glowC = rgbOf(o.glowColor || T5.glow || "#ffffff");
     const shape6 = o.shape || "rect";
     const gloss = o.gloss ?? 0.6, rim = o.rim ?? 0.8, glow = o.glow ?? 0.5;
-    const N2 = NOTCHES[notchOf(o.r, w, h)];
+    const R8 = cornerOf(o.r, w, h);
+    const INS2 = roundInsets(w, h, o.r, shape6);
     const ringW = o.ring ? Math.min(Math.floor(Math.min(w, h) / 2) - 1, (o.ring | 0) * 2) : 0;
-    const rowIns = (y) => {
-      if (shape6 !== "bottom" && y < N2.length) return N2[y];
-      if (shape6 !== "tab" && h - 1 - y < N2.length) return N2[h - 1 - y];
-      return 0;
-    };
     const M6 = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) {
-      const k = rowIns(y);
+      const k = INS2[y];
       for (let x = k; x < w - k; x++) M6[y * w + x] = 1;
     }
     if (ringW > 0) {
-      const hx0 = ringW, hy0 = ringW, hx1 = w - ringW, hy1 = h - ringW;
-      for (let y = hy0; y < hy1; y++) {
-        const k = y === hy0 || y === hy1 - 1 ? 1 : 0;
-        for (let x = hx0 + k; x < hx1 - k; x++) M6[y * w + x] = 0;
+      const hx0 = ringW, hy0 = ringW, hw = w - ringW * 2, hh = h - ringW * 2;
+      const HI2 = roundInsets(hw, hh, Math.max(2, R8 - ringW + 2));
+      for (let y = 0; y < hh; y++) {
+        const k = HI2[y];
+        for (let x = hx0 + k; x < hx0 + hw - k; x++) M6[(hy0 + y) * w + x] = 0;
       }
     }
     const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h && M6[y * w + x] === 1;
     const D2 = new Uint8Array(w * h);
-    for (let i = 0; i < w * h; i++) D2[i] = M6[i] ? 9 : 0;
-    for (let pass = 1; pass <= 4; pass++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (D2[i] !== 9) continue;
-      const nb2 = (xx, yy) => xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : D2[yy * w + xx];
-      if (nb2(x - 1, y) === pass - 1 || nb2(x + 1, y) === pass - 1 || nb2(x, y - 1) === pass - 1 || nb2(x, y + 1) === pass - 1) D2[i] = pass;
+    const q = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!M6[y * w + x]) continue;
+      if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) {
+        D2[y * w + x] = 1;
+        q.push(y * w + x);
+      }
     }
-    const gH = gloss > 0 && !o.inset ? Math.max(2, Math.min(Math.round(h * 0.6), Math.round(o.glossH ?? Math.min(26, h * 0.42)))) : 0;
+    for (let qi = 0; qi < q.length; qi++) {
+      const i = q[qi], d2 = D2[i];
+      if (d2 >= 6) continue;
+      const x = i % w, y = (i - x) / w;
+      if (x > 0 && M6[i - 1] && !D2[i - 1]) {
+        D2[i - 1] = d2 + 1;
+        q.push(i - 1);
+      }
+      if (x < w - 1 && M6[i + 1] && !D2[i + 1]) {
+        D2[i + 1] = d2 + 1;
+        q.push(i + 1);
+      }
+      if (y > 0 && M6[i - w] && !D2[i - w]) {
+        D2[i - w] = d2 + 1;
+        q.push(i - w);
+      }
+      if (y < h - 1 && M6[i + w] && !D2[i + w]) {
+        D2[i + w] = d2 + 1;
+        q.push(i + w);
+      }
+    }
+    for (let i = 0; i < w * h; i++) if (M6[i] && !D2[i]) D2[i] = 7;
+    const gH = gloss > 0 && !o.inset && !ringW ? Math.max(2, Math.min(Math.round(h * 0.6), Math.round(o.glossH ?? Math.min(26, h * 0.42)))) : 0;
     const bodyH = h - gH;
     const nb = bodyH < 10 ? 1 : bodyH < 34 ? 2 : bodyH < 120 ? 3 : 4;
     const glowH = glow > 0 && h >= 8 ? Math.max(1, Math.round(Math.min(10, h * 0.16))) : 0;
@@ -27529,12 +27584,30 @@ void main() {
     const sideC = mixC(mid, edge, 0.55);
     const gTop = mixC(mixC(top, mid, 0.18), WHITE3, gloss * 0.22), gLow = mixC(mixC(top, mid, 0.55), WHITE3, gloss * 0.08);
     const bandCol = (i) => {
-      const t = gH ? (i + 0.5) / nb : (i + 0.5) / nb * 0.999;
-      const s = gH ? 0.35 + t * 0.65 : t;
+      const t = (i + 0.5) / nb;
+      const s = gH ? 0.35 + t * 0.65 : t * 0.999;
       return s < 0.5 ? mixC(top, mid, s / 0.5) : mixC(mid, bot, (s - 0.5) / 0.5);
     };
     const BANDS = [];
     for (let i = 0; i < nb; i++) BANDS.push(bandCol(i));
+    const marginC = gH ? mixC(mixC(top, mid, 0.62), BANDS[0], 0.5) : null;
+    const lm = h >= 16 && w >= 28 ? 3 : 2;
+    const rb = Math.max(0, Math.min(Math.floor((gH - 2) / 2), Math.max(1, Math.round(R8 * 0.6)), 6));
+    const LB = cornerInsets(rb);
+    const lensL = (y) => y < 2 || y >= gH ? 1e9 : INS2[y] + lm + (gH - 1 - y < rb ? LB[gH - 1 - y] : 0);
+    const inLens = (x, y) => {
+      const k = lensL(y);
+      return k < 1e8 && x >= k && x < w - k && D2[y * w + x] >= lm;
+    };
+    const glintOn = gloss > 0 && gH >= 6 && w >= 20;
+    const strokeSpan = Math.round((w - 2 * R8) * 0.34 + R8 * 0.5);
+    const strokeTall = Math.max(1, Math.min(Math.ceil(gH * 0.5) - 1, Math.round(R8 * 0.5) + 1));
+    const lensTop = (() => {
+      for (let y = 2; y < gH; y++) if (lensL(y) < w / 2) return y;
+      return 2;
+    })();
+    const lightTone = lum2(mid) > 150;
+    const iris = o.iris ?? (lightTone && !o.inset && h >= 9);
     const seed = o.seed ?? w * 7 + h * 13;
     const period = Math.max(60, Math.round(w * 0.9));
     const b = new PixelBuffer(w, h);
@@ -27545,9 +27618,12 @@ void main() {
     const colAt = (x, y) => {
       const chk = (x + y & 1) === 0;
       if (y < gH) {
-        const half = gH >= 6 ? Math.ceil(gH / 2) : gH;
-        if (y < half) return y === half - 1 && half < gH && chk ? gLow : gTop;
-        return y === gH - 1 && chk ? BANDS[0] : gLow;
+        if (inLens(x, y)) {
+          const half = gH >= 6 ? Math.ceil((gH + 2) / 2) : gH;
+          if (y < half) return y === half - 1 && half < gH && chk ? gLow : gTop;
+          return gLow;
+        }
+        return y === gH - 1 && chk ? BANDS[0] : marginC;
       }
       const by = y - gH;
       let i = Math.min(nb - 1, Math.floor(by / Math.max(1, bodyH) * nb));
@@ -27555,7 +27631,7 @@ void main() {
       let c = BANDS[i];
       if (glowH && y >= h - 1 - glowH - dep) {
         const first = y === h - 1 - glowH - dep;
-        if (!first || chk) c = mixC(c, glowC, glow * 0.4);
+        if (!first || chk) c = mixC(c, glowC, glow * 0.45);
       }
       return c;
     };
@@ -27581,15 +27657,38 @@ void main() {
           else if (dd === 2 && (!inside(x, y + 2) || !inside(x + 2, y))) c = mixC(c, WHITE3, 0.35 * Math.max(0.4, rim));
         } else if (dd === 2 && rim > 0) {
           const up = !inside(x, y - 2), dn = !inside(x, y + 2), lf = !inside(x - 2, y), rt = !inside(x + 2, y);
-          if (up || lf && !dn) c = mixC(c, WHITE3, 0.25 + rim * 0.45);
-          else if (dn || rt) c = mixC(c, edge, 0.12 + rim * 0.22);
+          if (up || lf && !dn) c = mixC(c, WHITE3, 0.3 + rim * 0.45);
+          else if (dn || rt) {
+            c = mixC(c, edge, 0.12 + rim * 0.22);
+            if (iris && R8 >= 4) {
+              const qx = x + 0.5 - Math.max(R8, Math.min(w - R8, x + 0.5)), qy = y + 0.5 - Math.max(R8, Math.min(h - R8, y + 0.5));
+              if (qx && qy) c = mixC(c, irisAt(Math.atan2(qy, qx) * 180 / Math.PI), 0.45);
+            }
+          }
+        } else if (!o.inset && dd === 3 && h >= 14 && rim > 0 && !inside(x, y + 3) && y > gH) {
+          c = mixC(c, edge, 0.08 + rim * 0.06);
         } else if (o.streak && dd >= 3 && y >= gH * 0.6) {
           const s = (x + y + seed * 3) % period;
           if (s >= 0 && s < 9) c = mixC(c, WHITE3, 0.09);
           else if (s >= 14 && s < 16) c = mixC(c, WHITE3, 0.07);
         }
+        if (gH >= 4 && gloss > 0 && inLens(x, y)) {
+          const topEdge = !inLens(x, y - 1), leftEdge = !inLens(x - 1, y);
+          const xr = x - INS2[y];
+          if (topEdge && (xr < strokeSpan || xr >= strokeSpan + 2 && xr < strokeSpan + 2 + Math.max(2, Math.round(strokeSpan * 0.18))) || leftEdge && y < lensTop + strokeTall) {
+            c = mixC(c, WHITE3, gloss >= 0.5 ? 0.92 : 0.6);
+          }
+        }
         put3(i, c, a);
       }
+    }
+    if (glintOn) {
+      const gy = lensTop + 1, gx = lensL(gy) + 1;
+      const W1 = packRGB(255, 255, 255);
+      const ok = (xx, yy) => inLens(xx, yy) && inLens(xx, yy - 1) && inLens(xx - 1, yy);
+      if (ok(gx, gy)) b.set(gx, gy, W1);
+      if (gH >= 12 && h >= 22 && ok(gx + 1, gy)) b.set(gx + 1, gy, W1);
+      if (gH >= 12 && h >= 22 && ok(gx, gy + 1)) b.set(gx, gy + 1, W1);
     }
     const nbub = o.bubbles | 0;
     for (let k = 0; k < nbub; k++) {
@@ -27597,7 +27696,7 @@ void main() {
       const bx = Math.round(w * (0.08 + 0.84 * hash1(k + 7, seed + 1))), by = Math.round(h * (0.55 + 0.38 * hash1(k + 3, seed + 2)));
       ringInto(b, D2, w, h, bx, by, rr4);
     }
-    if (o.sparkle) sparkleInto(b, D2, w, Math.round(Math.min(w * 0.12, 8)) + 3, 4, o.sparkle === true ? 2 : Math.min(2, o.sparkle));
+    if (o.sparkle) sparkleInto(b, D2, w, Math.round(Math.min(w * 0.12, 8)) + 3 + R8, 4 + (gH ? 2 : 0), o.sparkle === true ? 2 : Math.min(2, o.sparkle));
     return b.toCanvas();
   }
   function blend(d, i, r, g, bl, sa) {
@@ -27636,7 +27735,7 @@ void main() {
   }
   function surfKey(w, h, o) {
     const t = typeof o.tone === "object" ? JSON.stringify(o.tone) : o.tone || "";
-    return `s|${w}|${h}|${t}|${o.top || ""}|${o.mid || ""}|${o.bot || ""}|${o.a || ""}|${o.edge || ""}|${o.edgeA ?? ""}|${o.r ?? ""}|${o.shape || ""}|${o.gloss ?? ""}|${o.glossH ?? ""}|${o.curve ?? ""}|${o.rim ?? ""}|${o.glow ?? ""}|${o.glowColor || ""}|${o.streak ? 1 : 0}|${o.inset ? 1 : 0}|${o.bubbles | 0}|${o.sparkle || 0}|${o.seed ?? ""}|${o.ring | 0}|${o.depth | 0}|${o.lightEdge ? 1 : 0}`;
+    return `s|${w}|${h}|${t}|${o.top || ""}|${o.mid || ""}|${o.bot || ""}|${o.a || ""}|${o.edge || ""}|${o.edgeA ?? ""}|${o.r ?? ""}|${o.shape || ""}|${o.gloss ?? ""}|${o.glossH ?? ""}|${o.curve ?? ""}|${o.rim ?? ""}|${o.glow ?? ""}|${o.glowColor || ""}|${o.streak ? 1 : 0}|${o.inset ? 1 : 0}|${o.bubbles | 0}|${o.sparkle || 0}|${o.seed ?? ""}|${o.ring | 0}|${o.depth | 0}|${o.lightEdge ? 1 : 0}|${o.iris ?? ""}|r35`;
   }
   function aeroSurface(w, h, o = {}) {
     w = Math.max(1, Math.round(w));
@@ -27649,6 +27748,33 @@ void main() {
     if (w < 2 || h < 2) return;
     ctx3.drawImage(aeroSurface(w, h, o), Math.round(x), Math.round(y));
   }
+  function bracketTex(L4, T5, col, ink, corner) {
+    return aeroCached(`brk35|${L4}|${T5}|${col}|${ink}|${corner}`, () => {
+      const S15 = L4 + 2, c = makeCanvas(S15, S15), g = ctxOf(c);
+      const Rb = Math.max(T5 + 2, Math.round(L4 * 0.55));
+      const oi = cornerInsets(Rb), ii = cornerInsets(Math.max(1, Rb - T5));
+      const inB2 = (x, y) => {
+        if (x < 0 || y < 0 || x >= L4 || y >= L4) return false;
+        if (y < Rb && x < oi[y]) return false;
+        const ix = x - T5, iy = y - T5;
+        if (ix < 0 || iy < 0) return true;
+        const k = iy < ii.length ? ii[iy] : 0;
+        return ix < k;
+      };
+      const fl = (x, y) => corner === "tl" ? [x, y] : corner === "tr" ? [L4 - 1 - x, y] : corner === "bl" ? [x, L4 - 1 - y] : [L4 - 1 - x, L4 - 1 - y];
+      for (const pass of [0, 1]) {
+        g.fillStyle = pass ? col : ink;
+        for (let y = -1; y <= L4; y++) for (let x = -1; x <= L4; x++) {
+          const on = inB2(x, y);
+          const near = on || inB2(x - 1, y) || inB2(x + 1, y) || inB2(x, y - 1) || inB2(x, y + 1);
+          if (pass ? !on : !near) continue;
+          const [fx, fy] = fl(x, y);
+          g.fillRect(fx + 1, fy + 1, 1, 1);
+        }
+      }
+      return pixelArt(c);
+    });
+  }
   function drawPixelBrackets(ctx3, x, y, w, h, t = 0, o = {}) {
     const k = Math.max(1, Math.round(o.k ?? 1));
     const col = o.col || "#ffffff", ink = o.ink || "#0a3e74";
@@ -27658,17 +27784,11 @@ void main() {
     w = Math.round(w);
     h = Math.round(h);
     const L4 = Math.max(4, Math.round(Math.min(w, h) * 0.22)) + 2 * k, T5 = 2 * k;
-    const corners = [[x - off, y - off, 1, 1], [x + w + off, y - off, -1, 1], [x - off, y + h + off, 1, -1], [x + w + off, y + h + off, -1, -1]];
-    for (const pass of [0, 1]) {
-      ctx3.fillStyle = pass ? col : ink;
-      const e = pass ? 0 : 1;
-      for (const [cx, cy, sx2, sy2] of corners) {
-        const x0 = sx2 > 0 ? cx - e : cx - L4 - e, y0 = sy2 > 0 ? cy - e : cy - T5 - e;
-        ctx3.fillRect(x0, y0, L4 + e * 2, T5 + e * 2);
-        const x1 = sx2 > 0 ? cx - e : cx - T5 - e, y1 = sy2 > 0 ? cy - e : cy - L4 - e;
-        ctx3.fillRect(x1, y1, T5 + e * 2, L4 + e * 2);
-      }
-    }
+    const S15 = L4 + 2;
+    ctx3.drawImage(bracketTex(L4, T5, col, ink, "tl"), x - off - 1, y - off - 1);
+    ctx3.drawImage(bracketTex(L4, T5, col, ink, "tr"), x + w + off - S15 + 1, y - off - 1);
+    ctx3.drawImage(bracketTex(L4, T5, col, ink, "bl"), x - off - 1, y + h + off - S15 + 1);
+    ctx3.drawImage(bracketTex(L4, T5, col, ink, "br"), x + w + off - S15 + 1, y + h + off - S15 + 1);
   }
   function drawFocusBrackets(ctx3, cx, cy, r, t = 0, o = {}) {
     drawPixelBrackets(ctx3, cx - r, cy - r, r * 2, r * 2, t, { gap: 2, bounce: true, ...o });
@@ -27807,19 +27927,13 @@ void main() {
     const look = btnLook(T5, st);
     const r = o.radius ?? "pill";
     const down = st === "down";
-    const n2 = notchOf(r, w, h);
     const bub2 = o.bubble ?? (!o.label && !!o.icon && Math.abs(w - h) <= 3 && Math.min(w, h) >= 11);
     let lift;
     if (bub2) {
       const d = Math.min(w, h);
       lift = bubbleButtonBody(ctx3, x + Math.floor((w - d) / 2), y + Math.floor((h - d) / 2), d, T5, st);
     } else {
-      if (st === "hover") {
-        ctx3.fillStyle = rgba(T5.glow || "#bff4ff", 0.5);
-        ctx3.fillRect(x + n2, y - 2, w - n2 * 2, 1);
-        ctx3.fillRect(x - 1, y + n2 - 1, 1, h - n2 * 2 + 1);
-        ctx3.fillRect(x + w, y + n2 - 1, 1, h - n2 * 2 + 1);
-      }
+      if (st === "hover") pixelHalo(ctx3, x, y - 1, w, h, r, T5.glow || "#bff4ff", 0.6);
       const key = `btn|${w}|${h}|${r}|${typeof toneName === "object" ? JSON.stringify(toneName) : toneName}|${st}`;
       const c = aeroCached(key, () => surfaceTex(w, h, { tone: look, r, gloss: down ? 0.25 : 0.75, glossH: Math.max(2, Math.round(h * (down ? 0.3 : 0.42))), rim: down ? 0.35 : 0.9, glow: down ? 0.2 : 0.6, inset: false }));
       const base = aeroCached(key + "|base", () => tinted(c, st === "disabled" ? "#6a7a8c" : shade(T5.edge || "#0b4a8a", -0.1)));
@@ -27868,35 +27982,39 @@ void main() {
     h = Math.max(3, Math.round(h));
     k = Math.max(0, Math.min(1, k || 0));
     const color = o.color || AERO.aqua;
-    ctx3.drawImage(aeroCached(`bart30|${w}|${h}|${o.back || ""}`, () => surfaceTex(w, h, {
+    const r = o.r ?? "pill";
+    ctx3.drawImage(aeroCached(`bart35|${w}|${h}|${o.back || ""}|${r}`, () => surfaceTex(w, h, {
       top: o.back ? shade(o.back, -0.25) : "#0e3e64",
       mid: o.back ? shade(o.back, -0.1) : "#164c76",
       bot: o.back || "#1c5a86",
       a: [0.55, 0.5],
       edge: "#06243e",
       edgeA: 1,
-      r: h >= 5 ? 1 : 0,
+      r,
       gloss: 0,
       rim: 0.6,
       glow: 0,
-      inset: true
+      inset: true,
+      iris: false
     })), x, y);
-    const fw = Math.round((w - 2) * k);
-    if (fw > 0) {
-      const fill = aeroCached(`barf30|${w - 2}|${h - 2}|${color}|${o.gloss !== false}`, () => pixelArt(pixelFill(w - 2, h - 2, color, o.gloss !== false)));
-      ctx3.drawImage(fill, 0, 0, fw, h - 2, x + 1, y + 1, fw, h - 2);
-      if (fw < w - 2 && fw > 1) {
-        ctx3.fillStyle = shade(color, -0.45);
-        ctx3.fillRect(x + fw, y + 1, 1, h - 2);
+    const iw = w - 2, ih = h - 2;
+    const fw = Math.round(iw * k);
+    if (fw > 0 && ih > 0) {
+      const fill = aeroCached(`barf35|${iw}|${ih}|${color}|${o.gloss !== false}|${r}`, () => pixelArt(pixelFill(iw, ih, color, o.gloss !== false, r === "pill" ? "pill" : Math.max(1, cornerOf(r, w, h) - 1))));
+      const cap2 = Math.min(Math.ceil(ih / 2), Math.floor(fw / 2), iw);
+      if (fw >= iw) ctx3.drawImage(fill, x + 1, y + 1);
+      else {
+        if (fw - cap2 > 0) ctx3.drawImage(fill, 0, 0, fw - cap2, ih, x + 1, y + 1, fw - cap2, ih);
+        if (cap2 > 0) ctx3.drawImage(fill, iw - cap2, 0, cap2, ih, x + 1 + fw - cap2, y + 1, cap2, ih);
       }
     }
     const seg = o.segments | 0;
     if (seg > 1 && seg < w / 3) {
       ctx3.fillStyle = "rgba(6,36,62,0.45)";
-      for (let i = 1; i < seg; i++) ctx3.fillRect(x + 1 + Math.round((w - 2) * i / seg), y + 1, 1, h - 2);
+      for (let i = 1; i < seg; i++) ctx3.fillRect(x + 1 + Math.round((w - 2) * i / seg), y + 2, 1, h - 4 > 0 ? h - 4 : 1);
     }
   }
-  function pixelFill(w, h, color, gloss = true) {
+  function pixelFill(w, h, color, gloss = true, r = "pill") {
     const c = makeCanvas(w, h), g = ctxOf(c);
     g.fillStyle = color;
     g.fillRect(0, 0, w, h);
@@ -27912,7 +28030,19 @@ void main() {
     }
     if (gloss && h >= 5) {
       g.fillStyle = mix(color, "#ffffff", 0.7);
-      for (let xx = 2; xx < w - 2; xx += 9) g.fillRect(xx, 1, Math.min(4, w - 2 - xx), 1);
+      for (let xx = Math.max(2, Math.ceil(h / 2)); xx < w - Math.ceil(h / 2); xx += 9) g.fillRect(xx, 1, Math.min(4, w - Math.ceil(h / 2) - xx), 1);
+    }
+    if (h >= 3) {
+      const ins = roundInsets(w, h, r);
+      g.globalCompositeOperation = "destination-out";
+      for (let yy = 0; yy < h; yy++) if (ins[yy]) {
+        g.fillRect(0, yy, ins[yy], 1);
+        g.fillRect(w - ins[yy], yy, ins[yy], 1);
+      }
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = shade(color, -0.3);
+      for (let yy = Math.floor(h / 2); yy < h; yy++) g.fillRect(w - ins[yy] - 1, yy, 1, 1);
+      g.globalCompositeOperation = "source-over";
     }
     return c;
   }
@@ -28123,24 +28253,26 @@ void main() {
     drawText(ctx3, text, lx + Math.round((w - tw) / 2), ly + Math.round((h - capH(font)) / 2), { font, color: T5.text, shadow: /^#[ef]/i.test(T5.text || "") ? T5.shadow : null });
     return { x: lx, y: ly, w, h };
   }
+  function shadowR(o, def3 = 10) {
+    return o.r ?? (o.n != null ? LEGACY_R[Math.max(0, Math.min(3, o.n | 0))] : def3);
+  }
   function pixelShadow(ctx3, x, y, w, h, dx = 2, dy = 2, o = {}) {
     w = Math.round(w);
     h = Math.round(h);
     if (w < 3 || h < 3) return;
-    const n2 = Math.max(0, Math.min(3, o.n ?? 3));
+    const r = shadowR(o);
     const color = o.color || "#03183a";
-    const c = aeroCached(`pshadow|${w}|${h}|${dx}|${dy}|${n2}|${color}`, () => {
-      const N2 = NOTCHES[n2];
+    const c = aeroCached(`pshadow35|${w}|${h}|${dx}|${dy}|${r}|${color}`, () => {
+      const ins = roundInsets(w, h, r);
       const W11 = w + dx, H8 = h + dy, cv = makeCanvas(W11, H8), g = ctxOf(cv);
-      const ins = (yy) => yy < N2.length ? N2[yy] : h - 1 - yy < N2.length ? N2[h - 1 - yy] : 0;
       g.fillStyle = color;
       for (let yy = 0; yy < h; yy++) {
-        const k = ins(yy);
+        const k = ins[yy];
         g.fillRect(dx + k, dy + yy, w - k * 2, 1);
       }
       g.globalCompositeOperation = "destination-out";
       for (let yy = 0; yy < h; yy++) {
-        const k = ins(yy);
+        const k = ins[yy];
         g.fillRect(k, yy, w - k * 2, 1);
       }
       return pixelArt(cv);
@@ -28319,7 +28451,7 @@ void main() {
     h = Math.round(h);
     if (w < 4 || h < 4) return;
     const r = o.r ?? 8;
-    if (o.shadow !== 0 && o.shadow !== false) pixelShadow(ctx3, x, y, w, h, o.shadow ?? 2, o.shadow ?? 2, { n: notchOf(r, w, h) });
+    if (o.shadow !== 0 && o.shadow !== false) pixelShadow(ctx3, x, y, w, h, o.shadow ?? 2, o.shadow ?? 2, { r });
     drawAeroSurface(ctx3, x, y, w, h, { tone: o.tone || "frost", r, gloss: o.gloss ?? 0.35, glossH: o.glossH ?? Math.min(16, Math.round(h * 0.3)), rim: o.rim ?? 0.9, glow: o.glow ?? 0.3, inset: o.inset, streak: o.streak, a: o.a, edge: o.edge, depth: o.depth });
     if (o.title) {
       const T5 = toneOf(typeof o.tone === "string" ? o.tone : "frost");
@@ -28335,22 +28467,24 @@ void main() {
     return { x, y, w, h };
   }
   function pixelRectPath(ctx3, x, y, w, h, r) {
-    const n2 = notchOf(r, Math.round(w) + 1, Math.round(h) + 1);
+    const W11 = Math.round(w), H8 = Math.round(h);
     ctx3.beginPath();
-    if (!n2) {
+    if (W11 < 2 || H8 < 2) {
       ctx3.rect(x, y, w, h);
       return;
     }
-    const N2 = NOTCHES[n2], P7 = [[x + N2[0], y], [x + w - N2[0], y]];
-    for (let i = 0; i < n2; i++) P7.push([x + w - N2[i], y + i + 1], [x + w - (i + 1 < n2 ? N2[i + 1] : 0), y + i + 1]);
-    P7.push([x + w, y + h - n2]);
-    for (let i = n2 - 1; i >= 0; i--) P7.push([x + w - N2[i], y + h - i - 1], [x + w - N2[i], y + h - i]);
-    P7.push([x + N2[0], y + h]);
-    for (let i = 0; i < n2; i++) P7.push([x + N2[i], y + h - i - 1], [x + (i + 1 < n2 ? N2[i + 1] : 0), y + h - i - 1]);
-    P7.push([x, y + n2]);
-    for (let i = n2 - 1; i >= 0; i--) P7.push([x + N2[i], y + i + 1], [x + N2[i], y + i]);
-    ctx3.moveTo(P7[0][0], P7[0][1]);
-    for (let i = 1; i < P7.length; i++) ctx3.lineTo(P7[i][0], P7[i][1]);
+    const rows = roundInsets(W11, H8, r);
+    ctx3.moveTo(x + rows[0], y);
+    for (let i = 0; i < H8; i++) {
+      const e = x + w - rows[i];
+      ctx3.lineTo(e, y + i);
+      ctx3.lineTo(e, y + i + 1);
+    }
+    for (let i = H8 - 1; i >= 0; i--) {
+      const e = x + rows[i];
+      ctx3.lineTo(e, y + i + 1);
+      ctx3.lineTo(e, y + i);
+    }
     ctx3.closePath();
   }
   function pixelRect(ctx3, x, y, w, h, r, fill, o = {}) {
@@ -28359,45 +28493,96 @@ void main() {
     w = Math.round(w);
     h = Math.round(h);
     if (w < 1 || h < 1) return;
-    const n2 = notchOf(r, w, h), N2 = NOTCHES[n2];
-    const ins = (yy) => yy < 0 || yy >= h ? 0 : yy < N2.length ? N2[yy] : h - 1 - yy < N2.length ? N2[h - 1 - yy] : 0;
-    const rows = (col, b2) => {
-      ctx3.fillStyle = col;
-      for (let yy = b2; yy < h - b2; yy++) {
-        const k = (b2 ? Math.max(ins(yy - 1), ins(yy), ins(yy + 1)) : ins(yy)) + b2;
-        if (w - k * 2 > 0) ctx3.fillRect(x + k, y + yy, w - k * 2, 1);
-      }
-    };
     const b = o.outline ? 1 : 0;
-    if (o.outline) rows(o.outline, 0);
-    if (fill) rows(fill, b);
-    const kAt = (yy) => (b ? Math.max(ins(yy - 1), ins(yy), ins(yy + 1)) : ins(yy)) + b;
-    const side0 = n2 + b, sideH = h - (n2 + b) * 2;
-    if (o.hi && h > 2 + b * 2) {
-      ctx3.fillStyle = o.hi;
-      const k = kAt(b);
-      ctx3.fillRect(x + k, y + b, w - k * 2, 1);
-      if (sideH > 0) ctx3.fillRect(x + b, y + side0, 1, sideH);
-    }
-    if (o.lo && h > 2 + b * 2) {
-      ctx3.fillStyle = o.lo;
-      const k = kAt(h - 1 - b);
-      ctx3.fillRect(x + k, y + h - 1 - b, w - k * 2, 1);
-      if (sideH > 0) ctx3.fillRect(x + w - 1 - b, y + side0, 1, sideH);
-    }
+    const key = `prect35|${w}|${h}|${r}|${fill || ""}|${o.outline || ""}|${o.hi || ""}|${o.lo || ""}`;
+    ctx3.drawImage(aeroCached(key, () => {
+      const ins = roundInsets(w, h, r);
+      const cv = makeCanvas(w, h), g = ctxOf(cv);
+      const M6 = new Uint8Array(w * h);
+      for (let yy = 0; yy < h; yy++) for (let xx = ins[yy]; xx < w - ins[yy]; xx++) M6[yy * w + xx] = 1;
+      const at = (xx, yy) => xx >= 0 && yy >= 0 && xx < w && yy < h && M6[yy * w + xx] === 1;
+      for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+        if (!at(xx, yy)) continue;
+        const edge = !at(xx - 1, yy) || !at(xx + 1, yy) || !at(xx, yy - 1) || !at(xx, yy + 1);
+        let col = fill;
+        if (b && edge) col = o.outline;
+        else if (o.hi || o.lo) {
+          const up = !at(xx, yy - 1 - b), lf = !at(xx - 1 - b, yy), dn = !at(xx, yy + 1 + b), rt = !at(xx + 1 + b, yy);
+          if (o.hi && (up || lf && !dn)) col = o.hi;
+          else if (o.lo && (dn || rt)) col = o.lo;
+        }
+        if (!col) continue;
+        g.fillStyle = col;
+        g.fillRect(xx, yy, 1, 1);
+      }
+      return pixelArt(cv);
+    }), x, y);
   }
-  function pixelHalo(ctx3, x, y, w, h, n2 = 2, color = "#ffffff", alpha = 0.6) {
+  function pixelRoundFill(ctx3, x, y, w, h, r = "pill", color, shape6 = "rect") {
     x = Math.round(x);
     y = Math.round(y);
     w = Math.round(w);
     h = Math.round(h);
+    if (w < 1 || h < 1) return;
+    if (color) ctx3.fillStyle = color;
+    const ins = roundInsets(w, h, r, shape6);
+    let y0 = 0;
+    for (let yy = 1; yy <= h; yy++) {
+      if (yy < h && ins[yy] === ins[y0]) continue;
+      const k = ins[y0];
+      if (w - k * 2 > 0) ctx3.fillRect(x + k, y + y0, w - k * 2, yy - y0);
+      y0 = yy;
+    }
+  }
+  function pixelDashRing(ctx3, x, y, w, h, r, color) {
+    x = Math.round(x);
+    y = Math.round(y);
+    w = Math.round(w);
+    h = Math.round(h);
+    if (w < 3 || h < 3) return;
+    ctx3.drawImage(aeroCached(`dash35|${w}|${h}|${r}|${color}`, () => {
+      const ins = roundInsets(w, h, r), cv = makeCanvas(w, h), g = ctxOf(cv);
+      const inS = (xx, yy) => yy >= 0 && yy < h && xx >= ins[yy] && xx < w - ins[yy];
+      g.fillStyle = color;
+      for (let yy = 0; yy < h; yy++) for (let xx = ins[yy]; xx < w - ins[yy]; xx++) {
+        if (inS(xx - 1, yy) && inS(xx + 1, yy) && inS(xx, yy - 1) && inS(xx, yy + 1)) continue;
+        const corner = (yy < h / 2 ? yy : h - 1 - yy) < cornerOf(r, w, h) && (xx < w / 2 ? xx : w - 1 - xx) < cornerOf(r, w, h);
+        if (corner || (xx + yy) % 3 !== 2) g.fillRect(xx, yy, 1, 1);
+      }
+      return pixelArt(cv);
+    }), x, y);
+  }
+  function haloTex(w, h, r, color, t = 1) {
+    return aeroCached(`halo35|${w}|${h}|${r}|${color}|${t}`, () => {
+      const ins = roundInsets(w, h, r);
+      const W11 = w + 2 * t, H8 = h + 2 * t, cv = makeCanvas(W11, H8), g = ctxOf(cv);
+      const D2 = new Uint8Array(W11 * H8);
+      for (let yy = 0; yy < h; yy++) for (let xx = ins[yy]; xx < w - ins[yy]; xx++) D2[(yy + t) * W11 + xx + t] = 1;
+      g.fillStyle = color;
+      for (let pass = 2; pass <= t + 1; pass++) {
+        for (let yy = 0; yy < H8; yy++) for (let xx = 0; xx < W11; xx++) {
+          const i = yy * W11 + xx;
+          if (D2[i]) continue;
+          const nb = (q) => q > 0 && q < pass;
+          if (xx > 0 && nb(D2[i - 1]) || xx < W11 - 1 && nb(D2[i + 1]) || yy > 0 && nb(D2[i - W11]) || yy < H8 - 1 && nb(D2[i + W11])) {
+            D2[i] = pass;
+            g.fillRect(xx, yy, 1, 1);
+          }
+        }
+      }
+      return pixelArt(cv);
+    });
+  }
+  function pixelHalo(ctx3, x, y, w, h, r = 6, color = "#ffffff", alpha = 0.6, t = 1) {
+    x = Math.round(x);
+    y = Math.round(y);
+    w = Math.round(w);
+    h = Math.round(h);
+    if (w < 2 || h < 2) return;
+    t = Math.max(1, Math.round(t));
     const ga = ctx3.globalAlpha;
     ctx3.globalAlpha = ga * alpha;
-    ctx3.fillStyle = color;
-    ctx3.fillRect(x + n2, y - 1, w - n2 * 2, 1);
-    ctx3.fillRect(x + n2, y + h, w - n2 * 2, 1);
-    ctx3.fillRect(x - 1, y + n2, 1, h - n2 * 2);
-    ctx3.fillRect(x + w, y + n2, 1, h - n2 * 2);
+    ctx3.drawImage(haloTex(w, h, r, color, t), x - t, y - t);
     ctx3.globalAlpha = ga;
   }
   function parseCol(c) {
@@ -28747,7 +28932,7 @@ void main() {
     drawText(ctx3, text, x + Math.round((w - tw) / 2), y + Math.round((h - ch) / 2), { font, color: "#ffffff", shadow: toneOf(tone5).shadow || "#000000" });
     return { x, y, w, h };
   }
-  var CURRENCY, AERO, UI_SCALES, uiMode, PROMOTE, AERO_TONES, TONE_ALIAS, customTones, tex, rgbCache2, NOTCHES, mixC, WHITE3, trimCache, PANEL_TONE, coin3d, decor3d, icon3dDraw, pixelButton, pixelBar, pixelBadge, CIRCLE_HALF, circleMemo, IRIS, BUB_LIGHT, mixHex;
+  var CURRENCY, AERO, UI_SCALES, uiMode, PROMOTE, AERO_TONES, TONE_ALIAS, customTones, tex, rgbCache2, notchOf, CORNER, insMemo, mixC, WHITE3, lum2, trimCache, PANEL_TONE, coin3d, decor3d, icon3dDraw, LEGACY_R, pixelButton, pixelBar, pixelBadge, CIRCLE_HALF, circleMemo, IRIS, BUB_LIGHT, mixHex;
   var init_aero = __esm({
     "src/ui/aero.js"() {
       init_color();
@@ -28809,14 +28994,32 @@ void main() {
       customTones = /* @__PURE__ */ new Map();
       tex = /* @__PURE__ */ new Map();
       rgbCache2 = /* @__PURE__ */ new Map();
-      NOTCHES = [[], [1], [2, 1], [3, 2, 1]];
+      notchOf = cornerOf;
+      CORNER = {
+        0: [],
+        1: [1],
+        2: [1, 0],
+        3: [2, 1, 0],
+        4: [2, 1, 0, 0],
+        5: [3, 1, 1, 0, 0],
+        6: [4, 2, 1, 1, 0, 0],
+        7: [4, 3, 2, 1, 0, 0, 0],
+        8: [5, 3, 2, 1, 1, 0, 0, 0],
+        9: [6, 4, 3, 2, 1, 1, 0, 0, 0],
+        10: [6, 4, 3, 2, 2, 1, 1, 0, 0, 0],
+        11: [7, 5, 4, 3, 2, 1, 1, 0, 0, 0, 0],
+        12: [8, 6, 4, 3, 2, 2, 1, 1, 0, 0, 0, 0]
+      };
+      insMemo = /* @__PURE__ */ new Map();
       mixC = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
       WHITE3 = [255, 255, 255];
+      lum2 = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
       trimCache = /* @__PURE__ */ new Map();
       PANEL_TONE = { glass: "frost", sky: "sky", grass: "grass", dark: "dark", deep: "deep" };
       coin3d = null;
       decor3d = null;
       icon3dDraw = null;
+      LEGACY_R = [2, 3, 6, 10];
       pixelButton = (...a) => drawAeroButton(...a);
       pixelBar = (...a) => drawAeroBar(...a);
       pixelBadge = (...a) => drawAeroBadge(...a);
@@ -30035,10 +30238,10 @@ void main() {
     const sat = kind2 === "glass" ? 1 : look.sat ?? 1.18;
     for (let i = 0; i < N2; i++) {
       if (solid2[i] !== 2) continue;
-      const lum2 = colR[i] * 0.3 + colG[i] * 0.59 + colB[i] * 0.11;
-      colR[i] = Math.min(1, Math.max(0, lum2 + (colR[i] - lum2) * sat));
-      colG[i] = Math.min(1, Math.max(0, lum2 + (colG[i] - lum2) * sat));
-      colB[i] = Math.min(1, Math.max(0, lum2 + (colB[i] - lum2) * sat));
+      const lum3 = colR[i] * 0.3 + colG[i] * 0.59 + colB[i] * 0.11;
+      colR[i] = Math.min(1, Math.max(0, lum3 + (colR[i] - lum3) * sat));
+      colG[i] = Math.min(1, Math.max(0, lum3 + (colG[i] - lum3) * sat));
+      colB[i] = Math.min(1, Math.max(0, lum3 + (colB[i] - lum3) * sat));
     }
     if (kind2 !== "glass" && look.smoothCol !== false) {
       const NXY = NX3 * NY3, tr = new Float32Array(N2), tg = new Float32Array(N2), tb = new Float32Array(N2);
@@ -32757,68 +32960,86 @@ kmlmk..
   });
 
   // src/fishing/pixui.js
+  function rowRuns(h, u, R8, fn) {
+    const CI = cornerInsets(R8);
+    for (let yy = 0; yy < h; yy++) {
+      const jt = Math.floor(yy / u), jb = Math.floor((h - 1 - yy) / u);
+      const k = jt < R8 ? CI[jt] : jb < R8 ? CI[jb] : 0;
+      fn(yy, k * u);
+    }
+  }
   function pxFrame(ctx3, x, y, w, h, o = {}) {
-    const u = o.u ?? 1, st = Math.max(1, o.step ?? 2), c = u * st;
+    const u = o.u ?? 1, st = Math.max(1, Math.min(3, o.step ?? 2));
     x = Math.round(x);
     y = Math.round(y);
     w = Math.round(w);
     h = Math.round(h);
+    if (w < 2 * u || h < 2 * u) return;
+    const R8 = Math.max(1, Math.min(STEP_R[st], Math.floor(w / u / 2), Math.floor(h / u / 2)));
     const a0 = ctx3.globalAlpha;
     if (o.alpha !== void 0) ctx3.globalAlpha = a0 * o.alpha;
     ctx3.fillStyle = o.ink || PAL2.ink;
-    for (let i = 0; i <= st; i++) ctx3.fillRect(x + (st - i) * u, y + i * u, w - 2 * (st - i) * u, h - 2 * i * u);
-    const ix = x + u, iy = y + u, iw = w - 2 * u, ih = h - 2 * u, ic = st - 1;
-    const fill = o.fill || PAL2.navy;
-    const bt = Math.max(u, Math.round(ih * (o.topK ?? 0.34))), bb = Math.max(u, Math.round(ih * (o.botK ?? 0.28)));
-    ctx3.fillStyle = fill[0];
-    ctx3.fillRect(ix, iy, iw, bt);
-    ctx3.fillStyle = fill[1];
-    ctx3.fillRect(ix, iy + bt, iw, ih - bt - bb);
-    ctx3.fillStyle = fill[2];
-    ctx3.fillRect(ix, iy + ih - bb, iw, bb);
-    if (o.bevel !== 0) {
-      const rim = o.rim || PAL2.rim;
-      ctx3.fillStyle = rim[0];
-      ctx3.fillRect(ix, iy, iw, u);
-      ctx3.fillRect(ix, iy, u, ih);
-      ctx3.fillStyle = rim[2];
-      ctx3.fillRect(ix, iy + ih - u, iw, u);
-      ctx3.fillRect(ix + iw - u, iy + u, u, ih - u);
+    const outer = [];
+    rowRuns(h, u, R8, (yy, k) => {
+      outer[yy] = k;
+    });
+    for (let y02 = 0, yy = 1; yy <= h; yy++) {
+      if (yy < h && outer[yy] === outer[y02]) continue;
+      const k = outer[y02];
+      if (w - 2 * k > 0) ctx3.fillRect(x + k, y + y02, w - 2 * k, yy - y02);
+      y02 = yy;
     }
-    if (ic > 0) {
-      ctx3.fillStyle = o.ink || PAL2.ink;
-      for (let r = 0; r < ic; r++) {
-        const k = (ic - r) * u;
-        ctx3.fillRect(ix, iy + r * u, k, u);
-        ctx3.fillRect(ix + iw - k, iy + r * u, k, u);
-        ctx3.fillRect(ix, iy + ih - (r + 1) * u, k, u);
-        ctx3.fillRect(ix + iw - k, iy + ih - (r + 1) * u, k, u);
-      }
-      if (o.bevel !== 0) {
-        const rim = o.rim || PAL2.rim;
-        for (let r = 0; r < ic; r++) {
-          const k = (ic - r) * u;
-          ctx3.fillStyle = rim[0];
-          ctx3.fillRect(ix + k, iy + r * u, u, u);
-          ctx3.fillRect(ix + k - u, iy + (r + 1) * u, u, u);
-          ctx3.fillStyle = rim[2];
-          ctx3.fillRect(ix + iw - k - u, iy + ih - (r + 1) * u, u, u);
-          ctx3.fillRect(ix + iw - k, iy + ih - (r + 2) * u, u, u);
+    const ix = x + u, iy = y + u, iw = w - 2 * u, ih = h - 2 * u, Ri = Math.max(1, R8 - 1);
+    const fill = o.fill || PAL2.navy, rim = o.rim || PAL2.rim, bev = o.bevel !== 0;
+    const bt = Math.max(u, Math.round(ih * (o.topK ?? 0.34))), bb = Math.max(u, Math.round(ih * (o.botK ?? 0.28)));
+    const ins = [];
+    rowRuns(ih, u, Ri, (yy, k) => {
+      ins[yy] = k;
+    });
+    const desc = (yy) => {
+      const k = ins[yy], top = yy < ih / 2;
+      const prev = top ? yy >= u ? ins[yy - u] : iw : yy + u < ih ? ins[yy + u] : iw;
+      const run38 = Math.max(u, Math.min(iw - 2 * k >> 1, prev - k));
+      const band = yy < bt ? 0 : yy >= ih - bb ? 2 : 1;
+      const edge = yy < u ? 1 : yy >= ih - u ? 2 : 0;
+      return [k, band, run38, edge, top ? 1 : 0];
+    };
+    const same = (p, q) => p[0] === q[0] && p[1] === q[1] && p[2] === q[2] && p[3] === q[3] && p[4] === q[4];
+    let y0 = 0, d0 = ih > 0 ? desc(0) : null;
+    for (let yy = 1; yy <= ih; yy++) {
+      const d = yy < ih ? desc(yy) : null;
+      if (d && same(d, d0)) continue;
+      const [k, band, run38, edge, top] = d0, rh = yy - y0, rw = iw - 2 * k;
+      if (rw > 0) {
+        ctx3.fillStyle = fill[band];
+        ctx3.fillRect(ix + k, iy + y0, rw, rh);
+        if (bev) {
+          if (top) {
+            ctx3.fillStyle = rim[0];
+            ctx3.fillRect(ix + k, iy + y0, edge === 1 ? rw : run38, rh);
+            ctx3.fillStyle = rim[2];
+            ctx3.fillRect(ix + iw - k - u, iy + y0, u, rh);
+          } else {
+            ctx3.fillStyle = rim[0];
+            ctx3.fillRect(ix + k, iy + y0, u, rh);
+            ctx3.fillStyle = rim[2];
+            if (edge === 2) ctx3.fillRect(ix + k + u, iy + y0, rw - u, rh);
+            else ctx3.fillRect(ix + iw - k - run38, iy + y0, run38, rh);
+          }
         }
       }
+      y0 = yy;
+      d0 = d;
     }
     ctx3.globalAlpha = a0;
   }
   function pxHalo(ctx3, cx, cy, w, h, col, a = 0.5, u = 1) {
     if (a <= 0.01) return;
     const a0 = ctx3.globalAlpha;
-    ctx3.fillStyle = col;
     for (let i = 3; i >= 1; i--) {
       const pw = Math.round(w / 2 + i * 3 * u), ph = Math.round(h / 2 + i * 3 * u), x = Math.round(cx - pw), y = Math.round(cy - ph);
       ctx3.globalAlpha = a0 * a * (0.16 + (3 - i) * 0.1);
-      ctx3.fillRect(x + u * 2, y, pw * 2 - u * 4, ph * 2);
-      ctx3.fillRect(x, y + u * 2, pw * 2, ph * 2 - u * 4);
-      ctx3.fillRect(x + u, y + u, pw * 2 - u * 2, ph * 2 - u * 2);
+      pixelRoundFill(ctx3, x, y, pw * 2, ph * 2, Math.min(12, i * 3 * u + 3), col);
     }
     ctx3.globalAlpha = a0;
   }
@@ -32881,10 +33102,11 @@ kmlmk..
       }
     }
   }
-  var PAL2, unitOf;
+  var PAL2, unitOf, STEP_R;
   var init_pixui = __esm({
     "src/fishing/pixui.js"() {
       init_color();
+      init_aero();
       PAL2 = {
         ink: "#08203a",
         inkSoft: "#123a5c",
@@ -32904,6 +33126,7 @@ kmlmk..
         kelp: ["#b8e860", "#6cc23a", "#3a8a2a", "#1f5a22"]
       };
       unitOf = (S15) => Math.max(1, Math.round(S15));
+      STEP_R = [0, 2, 4, 6];
     }
   });
 
@@ -38485,7 +38708,7 @@ kmlmk..
         const chrome = m.color("#d0d8e2", { spec: 2.2, smooth: 0.5 });
         const water = m.color("#7ad0f0", { emissive: 0.2, smooth: 0.4 });
         const foam = [m.color("#ffffff", { smooth: 0.9, jitter: 0.02 }), m.color("#e8f4fc", { smooth: 0.9, jitter: 0.02 })];
-        const duck = duckPal(m);
+        const duck2 = duckPal(m);
         const mat = [m.color("#5ab0e8", { jitter: 0.04 }), m.color("#f4f8fc", { jitter: 0.03 })];
         const stream = m.color("#c8f4ff", { emissive: 0.5, jitter: 0 });
         const cx = 32, cz = 20, rx2 = 24, rz2 = 12;
@@ -38505,14 +38728,14 @@ kmlmk..
           m.sphere(x, y, z, 1.6 + h35(i, 4, 2, 3) * 2.2 + frame2 * 0.2, foam[i % 2]);
         }
         const bobY = [0, 1, 2][frame2];
-        miniDuck(m, cx - 9, 22 + bobY, cz + 3, 1, duck, 1);
-        miniDuck(m, cx + 6, 23 + (2 - bobY), cz - 2, 0.85, duck, -1);
-        miniDuck(m, cx + 1 + frame2, 24 + bobY, cz + 6, 0.75, duck, 1);
+        miniDuck(m, cx - 9, 22 + bobY, cz + 3, 1, duck2, 1);
+        miniDuck(m, cx + 6, 23 + (2 - bobY), cz - 2, 0.85, duck2, -1);
+        miniDuck(m, cx + 1 + frame2, 24 + bobY, cz + 6, 0.75, duck2, 1);
         m.tube([[5, 12, cz, 1.1], [5, 26, cz, 1.1], [9, 28, cz, 1.1], [12, 26, cz, 1]], chrome, 4);
         for (const s of [-1, 1]) m.sphere(5, 23, cz + s * 2.6, 1.3, chrome);
         if (frame2 === 2) m.line(12, 25, cz, 13, 19, cz, stream, 0.6);
         m.box(cx - 10, 0, 34, cx + 10, 0, 40, (x) => mat[x % 4 < 2 ? 0 : 1]);
-        const inner = /* @__PURE__ */ new Set([water, foam[0], foam[1], ...duck.all, stream]);
+        const inner = /* @__PURE__ */ new Set([water, foam[0], foam[1], ...duck2.all, stream]);
         const front = (x, y, z) => z + 0.5 > cz - 1 && !inner.has(m.get(x, y, z));
         return { m, yaw: 30, ground: [cx, 0, cz + 4], front, anchors: { water: [cx + 2, 21, cz], foam: [cx, 26, cz] } };
       });
@@ -39826,7 +40049,7 @@ kmlmk..
         const glass2 = m.color("#d8f4ff", { spec: 2 });
         const drink = m.color("#ff9a3a", { emissive: 0.2 });
         const umb = m.color("#ff4a8a", { smooth: 0.3 });
-        const duck = duckPal(m);
+        const duck2 = duckPal(m);
         const cx = 31, cz = 28, R8 = 22;
         const oct3 = (x, z, r) => {
           const dx = Math.abs(x - cx), dz = Math.abs(z - cz);
@@ -39841,7 +40064,7 @@ kmlmk..
           const a = h35(i, frame2, 1, 4) * Math.PI * 2, r = Math.sqrt(h35(i, frame2, 2, 4)) * (R8 - 6);
           m.sphere(cx + Math.cos(a) * r, 16, cz + Math.sin(a) * r, 0.9 + h35(i, frame2, 3, 4) * (frame2 ? 1.1 : 0.4), foam);
         }
-        miniDuck(m, cx - 6, 15, cz + 6, 0.9, duck, 1);
+        miniDuck(m, cx - 6, 15, cz + 6, 0.9, duck2, 1);
         m.box(cx - 8, 0, cz + R8 + 1, cx + 8, 5, cz + R8 + 7, (x, y, z) => step[z % 3 === 0 ? 1 : 0]);
         m.box(cx - 8, 6, cz + R8 + 1, cx + 8, 11, cz + R8 + 3, (x, y, z) => step[z % 3 === 0 ? 1 : 0]);
         m.box(cx + R8 - 3, 21, cz - 6, cx + R8 + 1, 21, cz + 4, (x, y, z) => towel[(z >> 1) % 2]);
@@ -39852,7 +40075,7 @@ kmlmk..
         m.cone(gx, gz, 24, 26, 0.8, 2.2, drink);
         m.line(gx, 26, gz, gx + 1, 30, gz, glass2, 0);
         m.cone(gx + 1, gz, 30, 31, 2.4, 0.3, umb);
-        const inner = /* @__PURE__ */ new Set([water, foam, ...duck.all]);
+        const inner = /* @__PURE__ */ new Set([water, foam, ...duck2.all]);
         const front = (x, y, z) => z + 0.5 > cz - 2 && !inner.has(m.get(x, y, z));
         return { m, yaw: 30, pitch: 30, ground: [cx, 0, cz], light: "#4ad8e0", front, anchors: { water: [cx, 17, cz], top: [cx, 24, cz] } };
       });
@@ -44343,8 +44566,8 @@ kmlmk..
     at("tool", part2, W11);
     return { part: part2, W: W11 };
   }
-  function poseFrame(pose2, t) {
-    const pd = POSES[pose2] || POSES.idle;
+  function poseFrame(pose3, t) {
+    const pd = POSES[pose3] || POSES.idle;
     const k = (t || 0) / pd.dur;
     return pd.loop ? Math.floor((k - Math.floor(k)) * pd.n) % pd.n : clamp(Math.floor(k * pd.n), 0, pd.n - 1);
   }
@@ -44690,9 +44913,9 @@ kmlmk..
     } else if (kit2.isGlass.some((v) => v)) shadeBubble(r, kit2.isBub, kit2.isGlass, kit2.T, { hc: [0, 0], hr: 1, mx: mx2, cam });
     return { r, m, toGrid, proj, face: face3 };
   }
-  function buildFrame(kit2, pose2, fi, yaw, vs, mx2, hideRod) {
+  function buildFrame(kit2, pose3, fi, yaw, vs, mx2, hideRod) {
     const t02 = now4();
-    const pd = POSES[pose2];
+    const pd = POSES[pose3];
     const u = pd.loop ? fi / pd.n : fi / Math.max(1, pd.n - 1);
     const p = pd.fn(u, fi);
     const ta = now4();
@@ -44712,7 +44935,7 @@ kmlmk..
     const A2 = sol.anchors;
     const anchors = { rodTip: rel(A2.rodTip), tool2: rel(A2.tool2), hands: rel(A2.hands), handL: rel(A2.handL), handR: rel(A2.handR), head: rel(A2.head), mouth: rel(A2.mouth) };
     let front = null;
-    if (pose2 === "hold") {
+    if (pose3 === "hold") {
       const hs = kit2.handSet;
       front = renderVoxels(m, { scale: vs, yaw, pitch: PITCH, ...RENDER, keepVoxel: (x, y, z) => hs.has(m.get(x, y, z)) }).canvas;
     }
@@ -44727,8 +44950,8 @@ kmlmk..
     const f = (o.facing ?? 1) < 0 ? -1 : 1;
     return { yaw: f > 0 ? -FACE_YAW : FACE_YAW, mx: -f };
   }
-  function getFrame(kit2, pose2, fi, yaw, vs, mx2, force, hideRod = false) {
-    const fam = `${kit2.key}#${pose2}#${yaw}#${vs}#${mx2}#${hideRod ? 1 : 0}`;
+  function getFrame(kit2, pose3, fi, yaw, vs, mx2, force, hideRod = false) {
+    const fam = `${kit2.key}#${pose3}#${yaw}#${vs}#${mx2}#${hideRod ? 1 : 0}`;
     const key = fam + "#" + fi;
     let fr = FRAMES2.get(key);
     if (fr) {
@@ -44752,7 +44975,7 @@ kmlmk..
       }
       for (let d = YAW_STEP2; d <= 180; d += YAW_STEP2) {
         for (const yy of [yaw - d, yaw + d]) {
-          const f2 = `${kit2.key}#${pose2}#${yy}#${vs}#${mx2}#${hideRod ? 1 : 0}`;
+          const f2 = `${kit2.key}#${pose3}#${yy}#${vs}#${mx2}#${hideRod ? 1 : 0}`;
           const s2 = FAMS.get(f2);
           if (s2 && s2.size) {
             statFallback++;
@@ -44762,7 +44985,7 @@ kmlmk..
         }
       }
     }
-    fr = buildFrame(kit2, pose2, fi, yaw, vs, mx2, hideRod);
+    fr = buildFrame(kit2, pose3, fi, yaw, vs, mx2, hideRod);
     fr.px = fr.canvas.width * fr.canvas.height * (fr.front ? 2.2 : 1.2) * (fr.glow ? 1.5 : 1);
     framePx += fr.px;
     FRAMES2.set(key, fr);
@@ -44787,12 +45010,12 @@ kmlmk..
     const { yaw: yw, mx: mx2 } = yawFor({ facing, yaw });
     const vs = vsFor(scale);
     const t02 = now4();
-    for (const pose2 of poses2) {
-      if (!POSES[pose2]) continue;
-      for (let fi = 0; fi < POSES[pose2].n; fi++) {
-        if (FRAMES2.has(`${kit2.key}#${pose2}#${yw}#${vs}#${mx2}#0#${fi}`)) continue;
+    for (const pose3 of poses2) {
+      if (!POSES[pose3]) continue;
+      for (let fi = 0; fi < POSES[pose3].n; fi++) {
+        if (FRAMES2.has(`${kit2.key}#${pose3}#${yw}#${vs}#${mx2}#0#${fi}`)) continue;
         if (now4() - t02 > ms) return false;
-        getFrame(kit2, pose2, fi, yw, vs, mx2, true);
+        getFrame(kit2, pose3, fi, yw, vs, mx2, true);
       }
     }
     return true;
@@ -44804,7 +45027,7 @@ kmlmk..
     const hw = (Math.abs(ax) + Math.abs(bx)) * ext2 + 1, hh = (Math.abs(ay) + Math.abs(by)) * ext2 + 1;
     const x0 = Math.floor(f.x - hw), x1 = Math.ceil(f.x + hw), y0 = Math.floor(f.y - hh), y1 = Math.ceil(f.y + hh);
     for (let y = y0; y <= y1; y++) {
-      let run36 = null, rs2 = 0;
+      let run38 = null, rs2 = 0;
       const dy = y + 0.5 - f.y;
       for (let x = x0; x <= x1 + 1; x++) {
         let c = null;
@@ -44813,12 +45036,12 @@ kmlmk..
           const u = (dx * by - dy * bx) / det, v = (ax * dy - ay * dx) / det;
           if (u > -ext2 && u < ext2 && v > -ext2 && v < ext2) c = fn(u, v);
         }
-        if (c !== run36) {
-          if (run36) {
-            ctx3.fillStyle = run36;
+        if (c !== run38) {
+          if (run38) {
+            ctx3.fillStyle = run38;
             ctx3.fillRect(X + rs2, Y + y, x - rs2, 1);
           }
-          run36 = c;
+          run38 = c;
           rs2 = x;
         }
       }
@@ -45258,17 +45481,17 @@ kmlmk..
     const look = normalizeLook(o.look);
     const rl = rodLookOf(look, o);
     const kit2 = kitFor(look, rl);
-    let pose2 = o.pose === "emote" ? emotePose(look) : o.pose;
-    if (!POSES[pose2]) pose2 = "idle";
+    let pose3 = o.pose === "emote" ? emotePose(look) : o.pose;
+    if (!POSES[pose3]) pose3 = "idle";
     const t = o.t ?? 0;
     const scale = o.scale ?? 1;
     const vs = vsFor(scale);
     const { yaw, mx: mx2 } = yawFor(o);
-    const fi = poseFrame(pose2, t);
-    const fr = getFrame(kit2, pose2, fi, yaw, vs, mx2, false, o.rod === false);
+    const fi = poseFrame(pose3, t);
+    const fr = getFrame(kit2, pose3, fi, yaw, vs, mx2, false, o.rod === false);
     const X = Math.round(x - fr.fx), Y = Math.round(y - fr.fy);
     const sx2 = o.yaw != null ? -Math.sign(Math.sin(yaw * DEG7)) || 1 : (o.facing ?? 1) < 0 ? -1 : 1;
-    if (o.shadow !== false && pose2 !== "sit") {
+    if (o.shadow !== false && pose3 !== "sit") {
       const lift = fr.p.off[1] > 1 ? clamp012(1 - fr.p.off[1] / 10) : 1;
       const w = Math.round(9 * vs * lift), h = Math.max(1, Math.round(1.4 * vs * lift));
       ctx3.fillStyle = "rgba(10,40,80,0.2)";
@@ -45293,7 +45516,7 @@ kmlmk..
     drawFaceLayer(ctx3, fr.face, X, Y, { id: o.id ?? "main", eyes: look.eyes, mouth: look.mouth, faceAcc: look.face, p: fr.p, lookAt: o.lookAt, talk: o.talk, mood: o.mood, blink: o.blink, t, sx: sx2 });
     const A2 = fr.anchors;
     const ax = (a) => [Math.round(x + a[0]), Math.round(y + a[1])];
-    if (pose2 === "hold" && o.fish?.compiled) {
+    if (pose3 === "hold" && o.fish?.compiled) {
       try {
         const c = o.fish.compiled;
         const len = (c.L || 16) * 1.45;
@@ -45384,8 +45607,8 @@ kmlmk..
     } else {
       const L22 = { ...L4, hat: "none" };
       const kit2 = kitFor(L22, rl);
-      const pose2 = slot === "emote" ? EMOTES[L22.emote]?.pose || "wave" : "stand";
-      const fr = getFrame(kit2, pose2, slot === "emote" ? 2 : 0, slot === "back" ? 150 : -30, vs, 1, true, true);
+      const pose3 = slot === "emote" ? EMOTES[L22.emote]?.pose || "wave" : "stand";
+      const fr = getFrame(kit2, pose3, slot === "emote" ? 2 : 0, slot === "back" ? 150 : -30, vs, 1, true, true);
       pv = { canvas: fr.canvas, glow: fr.glow, ox: fr.fx, oy: fr.fy, w: fr.canvas.width, h: fr.canvas.height, face: fr.face, vs, p: fr.p, fx: slot === "trail" ? L22.trail : slot === "emote" ? EMOTES[L22.emote]?.fx : null, head: fr.anchors.head };
       L4.hat = L22.hat;
     }
@@ -48224,9 +48447,9 @@ kmlmk..
   function drawNPC(ctx3, id2, o = {}) {
     if (id2 === "seal" || id2 === "grouper" || id2 === "clip") return drawSealNPC(ctx3, o);
     const x = o.x ?? 0, y = o.y ?? 0, t = o.t ?? 0, scale = o.scale ?? 1, facing = (o.facing ?? 1) < 0 ? -1 : 1;
-    const pose2 = o.pose || "idle";
+    const pose3 = o.pose || "idle";
     if (LOOKS[id2]) {
-      let bp = BUBBLE_POSE[pose2] || "stand";
+      let bp = BUBBLE_POSE[pose3] || "stand";
       if ((o.talk || 0) > 0.05 && bp === "stand") bp = "chat";
       const a = drawCharacter(ctx3, x, y, { pose: bp, t, facing, scale: scale * 0.95, look: LOOKS[id2], id: "npc:" + (o.id ?? id2), talk: o.talk, mood: o.mood, rod: false, lookAt: o.lookAt, shadow: o.shadow, trail: false });
       return { head: a.head, mouth: a.mouth, top: [a.head[0], a.head[1] - 2] };
@@ -48238,12 +48461,12 @@ kmlmk..
       return { head: [x, y - 14], mouth: [x, y - 8], top: [x, y - 16] };
     }
     const vs = Math.max(0.5, Math.round(1.6 * scale * 4) / 4);
-    const excited = o.mood === "excited" || o.mood === "surprised" || pose2 === "cheer";
-    const variant2 = id2 === "bloat" ? excited ? 1 : 0 : id2 === "pinch" ? pose2 === "wave" || pose2 === "cheer" || (o.talk || 0) > 0.05 ? 1 : 0 : 0;
+    const excited = o.mood === "excited" || o.mood === "surprised" || pose3 === "cheer";
+    const variant2 = id2 === "bloat" ? excited ? 1 : 0 : id2 === "pinch" ? pose3 === "wave" || pose3 === "cheer" || (o.talk || 0) > 0.05 ? 1 : 0 : 0;
     const speed = excited ? 1.6 : 1;
     const fi = Math.floor(t * speed / D2.dur * D2.n) % D2.n;
     const fr = frameFor(id2, (fi + D2.n) % D2.n, variant2, facing, vs);
-    const bob = D2.float ? Math.round(Math.sin(t * 2.2) * D2.float * vs * 0.5) - Math.round(D2.float * vs) : pose2 === "cheer" ? -Math.round(Math.abs(Math.sin(t * 8)) * 4 * vs) : 0;
+    const bob = D2.float ? Math.round(Math.sin(t * 2.2) * D2.float * vs * 0.5) - Math.round(D2.float * vs) : pose3 === "cheer" ? -Math.round(Math.abs(Math.sin(t * 8)) * 4 * vs) : 0;
     const X = Math.round(x - fr.fx), Y = Math.round(y - fr.fy + bob);
     if (o.shadow !== false) {
       const w = Math.round(fr.canvas.width * 0.28), h = Math.max(1, Math.round(1.4 * vs));
@@ -50356,14 +50579,14 @@ kmlmk..
           ctx3.drawImage(p.top, x, y);
           const deck = p.deckY + lift;
           for (const n2 of this.npcs) {
-            const pose2 = n2.pose === "wave" && n2.ph % 9 > 6.5 ? "wave" : "idle";
+            const pose3 = n2.pose === "wave" && n2.ph % 9 > 6.5 ? "wave" : "idle";
             const R8 = zoomOf(ctx3) > 1.3 ? 2 : 1;
             if (R8 > 1) {
               ctx3.save();
               ctx3.scale(1 / R8, 1 / R8);
             }
             try {
-              drawNPC?.(ctx3, n2.id, { x: n2.x * R8, y: deck * R8, t: n2.ph, scale: 0.62 * R8, facing: n2.facing, pose: pose2, mood: "happy", id: "pier_" + n2.id });
+              drawNPC?.(ctx3, n2.id, { x: n2.x * R8, y: deck * R8, t: n2.ph, scale: 0.62 * R8, facing: n2.facing, pose: pose3, mood: "happy", id: "pier_" + n2.id });
             } catch {
             }
             if (R8 > 1) ctx3.restore();
@@ -66821,8 +67044,7 @@ kmlmk..
     }
     const hot = opts.hover || opts.down;
     if (hot) {
-      ctx3.fillStyle = "rgba(191,244,255,0.55)";
-      ctx3.fillRect(kx - 5, y, 11, 15);
+      pixelRoundFill(ctx3, kx - 6, y, 13, 15, "pill", "rgba(191,244,255,0.55)");
     }
     const thumbT = { ...toneOf("white"), bot: hot ? "#bfeaff" : "#a8d8f0", edge: "#0a3e74" };
     if (opts.down) ctx3.drawImage(pixelBubbleCanvas(15, 12, { tone: thumbT }), kx - 7, y + 2);
@@ -66922,8 +67144,7 @@ kmlmk..
     w = Math.round(w);
     h = Math.round(h);
     const tone5 = opts.tone === "dark" ? "dark" : "aqua";
-    ctx3.fillStyle = "rgba(191,244,255,0.25)";
-    ctx3.fillRect(x + 4, y - 1, w - 8, h + 2);
+    pixelRoundFill(ctx3, x + 1, y - 1, w - 2, h + 2, "pill", "rgba(191,244,255,0.25)");
     ctx3.drawImage(aeroCached(`plank|${w}|${h}|${tone5}`, () => aeroSurface(w, h, { tone: tone5, r: Math.floor(h / 2), gloss: 0.8, glossH: Math.round(h * 0.46), curve: 2, rim: 0.85, glow: 0.7, sparkle: w > 50 ? 1 : 0 })), x, y);
     if (opts.label) {
       const font = fitFont(opts.label, "normal", w - 12, h - 8);
@@ -66981,14 +67202,15 @@ kmlmk..
     if (w >= 14 && h >= 14) {
       const c = aeroCached(`frame|${w}|${h}|${style}`, () => {
         const outer = aeroSurface(w, h, { tone: FRAME_TONE[style], r: 6, gloss: 0.6, glossH: Math.round(h * 0.4), curve: 3, rim: 0.9, glow: 0.6, sparkle: 2 });
-        const cc = withHole(outer, fw, fw, w - fw * 2, h - fw * 2, 2, null);
+        const cc = withHole(outer, fw, fw, w - fw * 2, h - fw * 2, 4, null);
         const g = ctxOf(cc);
+        const q = 3;
         g.fillStyle = style === "gold" ? "rgba(90,50,4,0.7)" : "rgba(10,60,110,0.6)";
-        g.fillRect(fw, fw - 1, w - fw * 2, 1);
-        g.fillRect(fw - 1, fw, 1, h - fw * 2);
+        g.fillRect(fw + q, fw - 1, w - fw * 2 - q * 2, 1);
+        g.fillRect(fw - 1, fw + q, 1, h - fw * 2 - q * 2);
         g.fillStyle = "rgba(255,255,255,0.8)";
-        g.fillRect(fw, h - fw, w - fw * 2, 1);
-        g.fillRect(w - fw, fw, 1, h - fw * 2);
+        g.fillRect(fw + q, h - fw, w - fw * 2 - q * 2, 1);
+        g.fillRect(w - fw, fw + q, 1, h - fw * 2 - q * 2);
         return cc;
       });
       ctx3.drawImage(c, x, y);
@@ -74619,7 +74841,7 @@ kmlmk..
             for (let f = 0; f < ROTOR_FRAMES; f++) rotorSprite(bk.scale, bk.yaw, f);
           });
           this.warmLog = [];
-          const run36 = () => {
+          const run38 = () => {
             const f = steps.shift();
             if (!f) return;
             const t02 = performance.now();
@@ -74630,9 +74852,9 @@ kmlmk..
               return;
             }
             this.warmLog.push([Math.round(t02), Math.round(performance.now() - t02)]);
-            setTimeout(() => idle(run36), 100);
+            setTimeout(() => idle(run38), 100);
           };
-          idle(run36);
+          idle(run38);
         }
         open(data) {
           const g = this.game;
@@ -74734,13 +74956,10 @@ kmlmk..
           this.fade = Math.min(1, this.fade + dt / 0.14);
           const cur = this.current();
           const FR = drawAeroFrame(ctx3, r.x, r.y, r.w, r.h, { seed: 17 });
-          ctx3.fillStyle = "#0b4a8a";
-          ctx3.fillRect(view.x - 1, view.y - 1, view.w + 2, view.h + 2);
-          ctx3.fillStyle = "rgba(255,255,255,0.85)";
-          ctx3.fillRect(view.x - 1, view.y + view.h, view.w + 2, 1);
+          pixelRoundFill(ctx3, view.x - 1, view.y - 1, view.w + 2, view.h + 2, 8, "#0b4a8a");
+          pixelHalo(ctx3, view.x - 1, view.y, view.w + 2, view.h + 1, 8, "rgba(255,255,255,0.85)", 1);
           ctx3.save();
-          ctx3.beginPath();
-          ctx3.rect(view.x, view.y, view.w, view.h);
+          pixelRectPath(ctx3, view.x, view.y, view.w, view.h, 7);
           ctx3.clip();
           const night = !!g.clock?.isNight?.();
           ctx3.drawImage(backdrop(view.w, view.h, night), view.x, view.y);
@@ -75183,7 +75402,10 @@ kmlmk..
           const [ax, ay] = bk.anchors[i];
           const sw = Math.floor((w - 6) / 2), sh = Math.floor((h - 6) / 2);
           const sx2 = clamp(Math.round(ax - sw / 2), 0, bk.W - sw), sy2 = clamp(Math.round(ay - sh / 2 - (L4.focus[1] > SEA ? 4 : 0)), 0, bk.H - sh);
-          ctx3.drawImage(aeroCached(`mappc|${w}|${h}`, () => aeroSurface(w, h, { tone: "white", r: 5, gloss: 0.4, glossH: 10, rim: 0.9, glow: 0.4 })), x, y);
+          ctx3.drawImage(aeroCached(`mappc|${w}|${h}`, () => aeroSurface(w, h, { tone: "white", r: 6, gloss: 0.4, glossH: 10, rim: 0.9, glow: 0.4 })), x, y);
+          ctx3.save();
+          pixelRectPath(ctx3, x + 3, y + 3, sw * 2, sh * 2, 4);
+          ctx3.clip();
           ctx3.drawImage(backdrop(sw * 2, sh * 2, false), x + 3, y + 3);
           ctx3.drawImage(bk.canvas, sx2, sy2, sw, sh, x + 3, y + 3, sw * 2, sh * 2);
           const gl2 = bk.glows[i];
@@ -75218,6 +75440,7 @@ kmlmk..
           }
           ctx3.fillStyle = "rgba(255,255,255,0.22)";
           ctx3.fillRect(x + 3, y + 3, w - 6, Math.round((h - 6) * 0.38));
+          ctx3.restore();
         }
         drawCard(ctx3, ui, rc, L4, t) {
           const g = this.game, st = g.state;
@@ -75316,18 +75539,9 @@ kmlmk..
                 this.listHover = D2.id;
                 ui.tip = null;
               }
-              if (isSel || hv) {
-                ctx3.fillStyle = rgba(isSel ? D2.color : "#ffffff", isSel ? 0.28 : 0.35);
-                ctx3.fillRect(rr4.x, rr4.y, rr4.w, rr4.h);
-              }
-              if (isOpen) {
-                ctx3.fillStyle = shade(D2.color, -0.45);
-                ctx3.fillRect(x + 1, ry2 + 2, 7, 7);
-                ctx3.fillStyle = D2.color;
-                ctx3.fillRect(x + 2, ry2 + 3, 5, 5);
-                ctx3.fillStyle = mix(D2.color, "#ffffff", 0.6);
-                ctx3.fillRect(x + 3, ry2 + 4, 2, 1);
-              } else ctx3.drawImage(getUiIcon("lock"), x, ry2 + 1);
+              if (isSel || hv) pixelRoundFill(ctx3, rr4.x, rr4.y, rr4.w, rr4.h, "pill", rgba(isSel ? D2.color : "#ffffff", isSel ? 0.28 : 0.35));
+              if (isOpen) pixelBubble2(ctx3, x + 4.5, ry2 + 5.5, 3.5, { tint: D2.color, iris: false });
+              else ctx3.drawImage(getUiIcon("lock"), x, ry2 + 1);
               drawText(ctx3, D2.name, x + 12, ry2 + 2, { color: isOpen ? INK3 : AERO.inkFaint });
               const right = isHere ? "HERE" : `${formatCommas(D2.depth)} M`;
               drawText(ctx3, right, x + w, ry2 + 3, { font: "small", align: "right", color: isHere ? RED : INK_L });
@@ -76961,9 +77175,9 @@ kmlmk..
           lc.clearRect(0, 0, this.pl.width, this.pl.height);
           lc.drawImage(spr4.canvas, pad, pad);
           const sx2 = spr4.px + pad + Math.round(A2.stand[0] * SR), sy2 = spr4.py + pad + Math.round(A2.stand[1] * SR);
-          const pose2 = s.phase === "arrive" && clamp012(s.pt / s.D.arrive) > 0.5 ? "wave" : s.phase === "sea" && s.kind === "dest" && s.pt > s.D.sea * 0.6 ? "wave" : "idle";
+          const pose3 = s.phase === "arrive" && clamp012(s.pt / s.D.arrive) > 0.5 ? "wave" : s.phase === "sea" && s.kind === "dest" && s.pt > s.D.sea * 0.6 ? "wave" : "idle";
           try {
-            drawCharacter(lc, sx2, sy2, { pose: pose2, t, facing: 1, look: g.state.character, scale: 0.62 * SR, id: "boat", shadow: true });
+            drawCharacter(lc, sx2, sy2, { pose: pose3, t, facing: 1, look: g.state.character, scale: 0.62 * SR, id: "boat", shadow: true });
           } catch {
           }
           if (spr4.front) lc.drawImage(spr4.front, pad, pad);
@@ -79681,6 +79895,11 @@ kmlmk..
         constructor(game) {
           this.game = game;
           this.trauma = 0;
+          this.shT = 0;
+          this.rumA = 0;
+          this.rumT = 0;
+          this.rumMax = 1;
+          this.stopT = 0;
           this.zoom = 1;
           this.zoomTarget = 1;
           this.zx = 0;
@@ -79733,6 +79952,19 @@ kmlmk..
           if (this.game.state.settings.reducedMotion) n2 *= 0.3;
           this.trauma = Math.min(10, this.trauma + n2);
         }
+        // [feel35] a short controller-like rumble: amp in logical px at 960x540 (scaled to the screen), secs long
+        rumble(amp = 1.5, secs = 0.18) {
+          if (this.game.state.settings.reducedMotion) return;
+          if (amp >= this.rumA * clamp012(this.rumT / Math.max(0.01, this.rumMax))) {
+            this.rumA = amp;
+            this.rumT = this.rumMax = secs;
+          }
+        }
+        // [feel35] hit-stop: the game clock nearly stops for `secs` of real time (impacts read as weight)
+        hitstop(secs = 0.06) {
+          if (this.game.state.settings.reducedMotion) secs = Math.min(secs, 0.04);
+          this.stopT = Math.max(this.stopT, Math.min(0.2, secs));
+        }
         punch(x, y, amount = 0.12, time = 0.6) {
           if (this.game.state.settings.reducedMotion) amount *= 0.3;
           this.zx = x;
@@ -79749,7 +79981,7 @@ kmlmk..
           this.slowT = time;
         }
         timeScale() {
-          return this.slowT > 0 ? this.slowScale : 1;
+          return this.stopT > 0 ? 0.04 : this.slowT > 0 ? this.slowScale : 1;
         }
         // ---- zoom setting
         baseZoom() {
@@ -79907,9 +80139,22 @@ kmlmk..
         step(dt) {
           const g = this.game;
           this.trauma = Math.max(0, this.trauma - dt * 18);
-          const s = this.trauma;
-          this.ox = Math.round((Math.random() * 2 - 1) * s * 0.6);
-          this.oy = Math.round((Math.random() * 2 - 1) * s * 0.6);
+          const SS = Math.max(0.5, this.H / 540), tr = this.trauma / 10, t = this.shT += dt;
+          let ax = 0, ay = 0;
+          if (tr > 2e-3) {
+            const a = Math.min(6, 6 * Math.pow(tr, 1.5)) * SS;
+            ax += a * (Math.sin(t * 47) * 0.6 + Math.sin(t * 29 + 1.7) * 0.4);
+            ay += a * (Math.sin(t * 53 + 0.6) * 0.55 + Math.sin(t * 31 + 4.1) * 0.45);
+          }
+          this.stopT = Math.max(0, this.stopT - dt);
+          if (this.rumT > 0) {
+            this.rumT = Math.max(0, this.rumT - dt);
+            const k = this.rumA * SS * (this.rumT / this.rumMax);
+            ax += k * Math.sin(t * 190);
+            ay += k * 0.7 * Math.sin(t * 157 + 1);
+          }
+          this.ox = Math.round(ax);
+          this.oy = Math.round(ay);
           this.zoomT = Math.max(0, this.zoomT - dt);
           if (this.zoomT <= 0) this.zoomTarget = 1;
           this.zoom = damp(this.zoom, this.zoomTarget, this.zoomTarget > this.zoom ? 14 : 5, dt);
@@ -79999,7 +80244,7 @@ kmlmk..
           const boat = g.boat, hook = g.fishing?.hook, cur = g.world?.cursor;
           let sub4 = null;
           if (boat?.dragging) sub4 = { x: boat.x, y: boat.y - 16, vx: boat.vx || 0, vy: 0 };
-          else if (hook?.visible && cur?.inWorld && inp?.inside) sub4 = { x: hook.x, y: hook.y, vx: (inp.vx || 0) / z, vy: (inp.vy || 0) / z };
+          else if (hook?.visible && cur?.inWorld && inp?.inside) sub4 = { x: hook.ax ?? hook.x, y: hook.ay ?? hook.y, vx: (inp.vx || 0) / z, vy: (inp.vy || 0) / z };
           this.tx = clamp(this.tx, b.x0, b.x1);
           this.ty = clamp(this.ty, b.y0, b.y1);
           this.cx = damp(this.cx, this.tx, 5, dt);
@@ -80843,9 +81088,13 @@ Water-droplet money from fish and your tank.`;
     y = snap2(y);
     w = snap2(w);
     h = snap2(h);
+    const Rr = Math.max(3, Math.round(Math.min(w, h) * 0.34));
     ctx3.fillStyle = c.ink;
-    ctx3.fillRect(x + p, y, w - 2 * p, h);
-    ctx3.fillRect(x, y + p, w, h - 2 * p);
+    pixelRectPath(ctx3, x, y, w, h, Rr);
+    ctx3.fill();
+    ctx3.save();
+    pixelRectPath(ctx3, x + p, y + p, w - 2 * p, h - 2 * p, Math.max(2, Rr - Math.ceil(p)));
+    ctx3.clip();
     ctx3.fillStyle = c.body;
     ctx3.fillRect(x + p, y + p, w - 2 * p, h - 2 * p);
     ctx3.fillStyle = c.top;
@@ -80854,18 +81103,19 @@ Water-droplet money from fish and your tank.`;
     ctx3.fillRect(x + p, y + h - 2 * p - p, w - 2 * p, 2 * p);
     if (c.hi) {
       ctx3.fillStyle = c.hi;
-      const L4 = w - 4 * p;
-      ctx3.fillRect(x + 2 * p, y + p, snap2(L4 * 0.55), p);
-      ctx3.fillRect(snap2(x + 2 * p + L4 * 0.55 + 2 * p), y + p, snap2(L4 * 0.18), p);
-      ctx3.fillRect(x + p, y + 2 * p, p, p);
+      const L4 = w - 2 * Rr;
+      ctx3.fillRect(snap2(x + Rr * 0.7), y + p, snap2(L4 * 0.55), p);
+      ctx3.fillRect(snap2(x + Rr * 0.7 + L4 * 0.55 + 2 * p), y + p, snap2(L4 * 0.18), p);
+      ctx3.fillRect(x + 2 * p, snap2(y + Rr * 0.6), p, p);
     }
+    ctx3.restore();
   }
   function drawGemButton(ctx3, x, y, w, h, o = {}) {
     const st = o.state || "normal", c = BTN_TONES[st] || BTN_TONES.normal;
     const p = o.p || (h >= 26 ? 2 : 1);
     const dy = st === "down" ? p : 0;
     ctx3.fillStyle = "rgba(20,6,40,0.35)";
-    ctx3.fillRect(snap2(x + p), snap2(y + h), snap2(w - 2 * p), p);
+    ctx3.fillRect(snap2(x + h * 0.3), snap2(y + h), snap2(w - h * 0.6), p);
     pixelPlate(ctx3, x, y + dy, w, h - (st === "down" ? p : 0), p, c);
     const font = h >= 24 ? "big" : h >= 18 ? "normal" : "small";
     const cap2 = font === "big" ? 9 : font === "normal" ? 7 : 5;
@@ -80913,7 +81163,7 @@ Water-droplet money from fish and your tank.`;
     const lift = o.hover ? p : 0;
     const y = r.y - lift;
     ctx3.fillStyle = "rgba(4,22,44,0.3)";
-    ctx3.fillRect(snap2(r.x + p), snap2(r.y + r.h), snap2(r.w - 2 * p), p);
+    ctx3.fillRect(snap2(r.x + r.h * 0.3), snap2(r.y + r.h), snap2(r.w - r.h * 0.6), p);
     pixelPlate(ctx3, r.x, y, r.w, r.h, p, { ink: "#3a2a1a", top: "#fff4d8", body: "#ffe6b4", bot: "#e8c48a", hi: "#ffffff" });
     const ep = Math.max(1, snap2(r.h / 9));
     const ecx = r.x + 3 * p + 2.5 * ep, ecy = y + r.h / 2;
@@ -80945,6 +81195,7 @@ Water-droplet money from fish and your tank.`;
       init_font();
       init_icons3d();
       init_gems();
+      init_aero();
       init_walletglass();
       R3 = Math.round;
       DROP_ART = [
@@ -81423,8 +81674,7 @@ Water-droplet money from fish and your tank.`;
           const ccx = r.x + Math.round(h * 0.52), ccy = r.y + Math.round(h / 2);
           if (this.coinBump > 0.05) drawAeroGlow(ctx3, ccx, ccy, Math.round(18 * k), "#9ff6ff", this.coinBump * 0.8);
           if (this.pillHov > 0.05) drawAeroGlow(ctx3, r.x + w / 2, r.y + h / 2, Math.round(w * 0.55), "#ffffff", 0.35 * this.pillHov);
-          ctx3.fillStyle = "rgba(3,38,74,0.16)";
-          ctx3.fillRect(r.x + 8, r.y + h, w - 16, Math.round(2 * k));
+          pixelShadow(ctx3, r.x, r.y, w, h, 0, Math.round(2 * k), { r: "pill", alpha: 0.16, color: "#03264a" });
           ctx3.drawImage(aeroCached(`hudpill|${w}|${h}|${hov}`, () => aeroSurface(w, h, { tone: hov ? { top: "#ffffff", mid: "#f4fcff", bot: "#cdeefc", edge: "#2a86c4", a: [0.97, 0.95], glow: "#ffffff" } : { top: "#ffffff", mid: "#eef9ff", bot: "#bfe6f8", edge: "#4a9ed0", a: [0.96, 0.95], glow: "#ffffff" }, r: "pill", gloss: 0.8, glossH: Math.round(h * 0.45), curve: 2, rim: 0.9, glow: 0.6, glowColor: "#ffffff", sparkle: 1 })), r.x, r.y);
           drawAeroLeaf(ctx3, r.x + Math.round(4 * k), r.y + Math.round(h * 0.78), Math.round(14 * k), Math.round(8 * k), 150, { tone: "deep", flip: true });
           drawAeroLeaf(ctx3, r.x + Math.round(5 * k), r.y + Math.round(h * 0.74), Math.round(16 * k), Math.round(9 * k), -160, { tone: "lime" });
@@ -81535,7 +81785,7 @@ Water-droplet money from fish and your tank.`;
             {
               const pw = Math.round(w + 26), ph = Math.round(h + 12), pk5 = Math.min(1, ease.outBack ? ease.outBack(Math.min(1, t.t * 3)) : Math.min(1, t.t * 3));
               const ptone = pal3 === "coral" ? { top: "#8a3a52", mid: "#5a1a30", bot: "#3a0a1c", edge: "#1e0410", text: "#ffffff", shadow: "#1e0410", glow: "#ff8aa8" } : "deep";
-              const plate = aeroCached(`toastplate|${pw}|${ph}|${pal3 === "coral" ? "c" : "d"}`, () => aeroSurface(pw, ph, { tone: ptone, a: [0.9, 0.94], r: 8, gloss: 0.35, glossH: Math.round(ph * 0.4), rim: 0.9, glow: 0.4, depth: 2, bubbles: pw > 120 ? 2 : 0, seed: pw }));
+              const plate = aeroCached(`toastplate|${pw}|${ph}|${pal3 === "coral" ? "c" : "d"}`, () => aeroSurface(pw, ph, { tone: ptone, a: [0.9, 0.94], r: 10, gloss: 0.35, glossH: Math.round(ph * 0.4), rim: 0.9, glow: 0.4, depth: 2, bubbles: pw > 120 ? 2 : 0, seed: pw }));
               ctx3.drawImage(plate, Math.round(x - 13), Math.round(cy - ph / 2 + (1 - Math.min(1, pk5)) * 4));
             }
             pixelBubble2(ctx3, x + D2 / 2, cy, D2 / 2 + 3, { glass: true, tint: pal3 === "coral" ? "#ff8aa8" : "#3ab0ff", fill: pal3 === "coral" ? "#7a2a44" : "#1c5a9e" });
@@ -82707,18 +82957,13 @@ Water-droplet money from fish and your tank.`;
             ctx3.drawImage(aeroCached(`dexcellu|${w}|${h}|${k}`, () => aeroSurface(w, h, { top: "#f4fbff", mid: "#dcedf6", bot: "#c0d8e8", edge: "#8ab0c8", r: 6, gloss: 0.5, glossH: Math.round(h * 0.4), curve: 2, rim: 0.8, glow: 0.3, inset: true, a: [0.9, 0.9] })), x, y);
           }
           if (sp.rarity === "legendary" || sp.rarity === "epic") {
-            ctx3.fillStyle = rgba(rar.color, k === "caught" ? 0.9 : 0.35);
-            ctx3.fillRect(x + 4, y + h - 2, w - 8, 1);
+            pixelRoundFill(ctx3, x + 5, y + h - 3, w - 10, 2, "pill", rgba(rar.color, k === "caught" ? 0.9 : 0.35));
           }
-          if (hov && k === "caught") {
-            ctx3.fillStyle = "rgba(255,255,255,0.18)";
-            ctx3.fillRect(x + 2, y + 2, w - 4, h - 4);
-          }
+          if (hov && k === "caught") pixelRoundFill(ctx3, x + 2, y + 2, w - 4, h - 4, 4, "rgba(255,255,255,0.18)");
           const s = fitScale(sp, w - 8, h - 8, 1.5);
           const g = this.game;
           ctx3.save();
-          ctx3.beginPath();
-          ctx3.rect(x + 1, y + 1, w - 2, h - 2);
+          pixelRectPath(ctx3, x + 1, y + 1, w - 2, h - 2, 5);
           ctx3.clip();
           if (k === "caught") {
             drawFishFit(ctx3, sp, x + w / 2, y + h / 2, s, t, { lookX: hov ? g.input.x : null, lookY: hov ? g.input.y : null, emotion: hov ? "happy" : "neutral", blink: t % 4 < 0.12 ? 1 : 0 });
@@ -82743,19 +82988,7 @@ Water-droplet money from fish and your tank.`;
             if (this.entry(sp.id)?.variants?.shiny && t * 1.3 % 2 < 0.25) drawSparkle(ctx3, x + w - 6, y + 6, 2, 1);
           }
           if (sel) {
-            ctx3.drawImage(aeroCached(`dexsel|${w}|${h}`, () => {
-              const c = makeCanvas(w + 4, h + 4), q = ctxOf(c);
-              q.fillStyle = "#ffffff";
-              q.fillRect(3, 0, w - 2, 2);
-              q.fillRect(3, h + 2, w - 2, 2);
-              q.fillRect(0, 3, 2, h - 2);
-              q.fillRect(w + 2, 3, 2, h - 2);
-              q.fillRect(1, 1, 2, 2);
-              q.fillRect(w + 1, 1, 2, 2);
-              q.fillRect(1, h + 1, 2, 2);
-              q.fillRect(w + 1, h + 1, 2, 2);
-              return c;
-            }), x - 2, y - 2);
+            pixelHalo(ctx3, x, y, w, h, 6, "#ffffff", 1, 2);
           }
         }
         poke(sp) {
@@ -82809,8 +83042,7 @@ Water-droplet money from fish and your tank.`;
           const iw = w;
           ctx3.drawImage(aeroCached(`dexwin|${iw}|${ih}|${B2.id}`, () => waterTex(iw, ih, B2, 12)), x, y);
           ctx3.save();
-          ctx3.beginPath();
-          ctx3.rect(x + 2, y + 2, iw - 4, ih - 4);
+          pixelRectPath(ctx3, x + 2, y + 2, iw - 4, ih - 4, 10);
           ctx3.clip();
           ctx3.fillStyle = "rgba(255,255,255,0.08)";
           for (let i = 0; i < 4; i++) {
@@ -82994,16 +83226,16 @@ Water-droplet money from fish and your tank.`;
     const g = ctxOf(c);
     const img = g.createImageData(w, h);
     const o = img.data;
-    const lum2 = (i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+    const lum3 = (i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
     const A2 = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : d[(y * w + x) * 4 + 3];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
       if (d[i + 3] < 100) continue;
-      const L4 = lum2(i);
+      const L4 = lum3(i);
       let edge = A2(x - 1, y) < 100 || A2(x + 1, y) < 100 || A2(x, y - 1) < 100 || A2(x, y + 1) < 100;
       if (!edge) for (const [ox, oy] of [[1, 0], [0, 1]]) {
         const j = ((y + oy) * w + x + ox) * 4;
-        if (Math.abs(lum2(j) - L4) > 52) edge = true;
+        if (Math.abs(lum3(j) - L4) > 52) edge = true;
       }
       let r, gg, b;
       if (edge) {
@@ -83528,16 +83760,9 @@ Water-droplet money from fish and your tank.`;
           const x = r.x, y = r.y + lift, w = r.w, h = r.h;
           if (ri >= 3 || sel) drawAeroGlow(ctx3, x + w / 2, y + h / 2, w * 0.75, sel ? "#8ff6ff" : R8.color, sel ? 0.6 : 0.3 + 0.1 * Math.sin(t * 3 + i));
           ctx3.drawImage(aeroCached(`satcard|${w}|${h}|${e.rarity}`, () => aeroSurface(w, h, { top: "#ffffff", mid: "#eef9ff", bot: mix("#cfeaf8", R8.color, 0.35), edge: shade(R8.color, -0.35), r: 8, gloss: 0.55, glossH: Math.round(h * 0.42), curve: 3, rim: 0.9, glow: 0.6, glowColor: mix(R8.color, "#ffffff", 0.5), a: [0.96, 0.96] })), x, y);
-          if (sel) {
-            ctx3.fillStyle = "#ffffff";
-            ctx3.fillRect(x + 3, y - 2, w - 6, 2);
-            ctx3.fillRect(x + 3, y + h, w - 6, 2);
-            ctx3.fillRect(x - 2, y + 3, 2, h - 6);
-            ctx3.fillRect(x + w, y + 3, 2, h - 6);
-          }
+          if (sel) pixelHalo(ctx3, x, y, w, h, 8, "#ffffff", 1, 2);
           ctx3.save();
-          ctx3.beginPath();
-          ctx3.rect(x + 2, y + 2, w - 4, h - 4);
+          pixelRectPath(ctx3, x + 2, y + 2, w - 4, h - 4, 6);
           ctx3.clip();
           const spinT = hov || sel ? t * 1.6 : t * 0.5 + i * 0.37;
           if (e.kind === "bait" && e.def) drawBaitGloss(ctx3, e.def.art, x + w / 2, y + h / 2 + 1, 34, t + i, { bubble: false });
@@ -83546,10 +83771,7 @@ Water-droplet money from fish and your tank.`;
           const gem = gemIcon(R8.color, BIGUI2() ? 13 : 10);
           if (gem) ctx3.drawImage(gem, x + 2, y + 2);
           else for (let s = 0; s < R8.stars; s++) {
-            ctx3.fillStyle = shade(R8.color, -0.4);
-            ctx3.fillRect(x + 4 + s * 4, y + 4, 3, 3);
-            ctx3.fillStyle = R8.color;
-            ctx3.fillRect(x + 4 + s * 4, y + 4, 2, 2);
+            pixelBubble2(ctx3, x + 5.5 + s * 4, y + 5.5, 1.5, { tint: R8.color, iris: false, gloss: false });
           }
           if (e.qty > 1 || e.kind === "bait" || e.kind === "material") {
             const txt = "x" + formatCommas(e.qty);
@@ -83582,8 +83804,7 @@ Water-droplet money from fish and your tank.`;
           ctx3.drawImage(aeroCached(`satsc|${sc.w}|${sc.h}`, () => ecoBackdrop(sc.w, sc.h, { seed: 21, r: 8 })), sc.x, sc.y);
           const cx = sc.x + sc.w / 2, cy = sc.y + 60;
           ctx3.save();
-          ctx3.beginPath();
-          ctx3.rect(sc.x + 2, sc.y + 2, sc.w - 4, sc.h - 4);
+          pixelRectPath(ctx3, sc.x + 2, sc.y + 2, sc.w - 4, sc.h - 4, 6);
           ctx3.clip();
           drawAeroGlow(ctx3, cx, cy, 56, mix(R8.color, "#ffffff", 0.55), 0.55 + 0.1 * Math.sin(t * 2));
           for (let k = 0; k < 4; k++) {
@@ -83889,8 +84110,7 @@ Water-droplet money from fish and your tank.`;
           this.rect = r;
           const T5 = TIERS2[this.pkg?.tier] || TIERS2.crate;
           ctx3.save();
-          ctx3.beginPath();
-          ctx3.rect(r.x, r.y, r.w, r.h);
+          pixelRectPath(ctx3, r.x, r.y, r.w, r.h, 10);
           ctx3.clip();
           const bg4 = pixelGradient(ctx3, 0, r.y, 0, r.y + r.h, [[0, "#06040c"], [0.45, mix(T5.color, "#1a1030", 0.75)], [1, "#06040c"]], 7);
           ctx3.fillStyle = bg4;
@@ -84008,17 +84228,12 @@ Water-droplet money from fish and your tank.`;
           if (this.phase === "reveal") this.drawCards(ctx3, ui, r, cx, floor, t, dt);
           ctx3.restore();
           if (this.flash > 0) {
-            ctx3.fillStyle = rgba("#ffffff", this.flash);
-            ctx3.fillRect(r.x, r.y, r.w, r.h);
+            pixelRoundFill(ctx3, r.x, r.y, r.w, r.h, 10, rgba("#ffffff", this.flash));
             this.flash = Math.max(0, this.flash - dt * 2.5);
           }
-          ctx3.fillStyle = "#1a0e08";
-          ctx3.fillRect(r.x - 2, r.y - 2, r.w + 4, 2);
-          ctx3.fillRect(r.x - 2, r.y + r.h, r.w + 4, 2);
-          ctx3.fillRect(r.x - 2, r.y, 2, r.h);
-          ctx3.fillRect(r.x + r.w, r.y, 2, r.h);
+          pixelHalo(ctx3, r.x, r.y, r.w, r.h, 10, "#1a0e08", 1, 2);
           ctx3.fillStyle = T5.color;
-          ctx3.fillRect(r.x, r.y, r.w, 1);
+          ctx3.fillRect(r.x + 7, r.y, r.w - 14, 1);
           const title3 = this.phase === "empty" ? "NO PACKAGES" : T5.name.toUpperCase();
           drawPlank(ctx3, r.x + r.w / 2 - 90, r.y - 16, 180, 22, { rope: 8, label: title3 });
           if (ui.button(ctx3, r.x + r.w - 24, r.y + 6, 18, 18, "", { icon: "cross", style: "shell", tip: "Close" })) {
@@ -84095,15 +84310,13 @@ Water-droplet money from fish and your tank.`;
           }
         }
         drawBack(ctx3, x, y, w, h, t) {
-          ctx3.fillStyle = "#1a0e08";
-          ctx3.fillRect(x, y, w, h);
-          ctx3.fillStyle = "#5a2a3a";
-          ctx3.fillRect(x + 1, y + 1, w - 2, h - 2);
+          pixelRoundFill(ctx3, x, y, w, h, 5, "#1a0e08");
+          pixelRoundFill(ctx3, x + 1, y + 1, w - 2, h - 2, 4, "#5a2a3a");
           ctx3.fillStyle = "#7a3a4a";
           for (let yy = 3; yy < h - 3; yy += 4) for (let xx = (yy >> 2) % 2 ? 3 : 5; xx < w - 3; xx += 4) ctx3.fillRect(x + xx, y + yy, 2, 2);
           ctx3.fillStyle = "#e0a844";
-          ctx3.fillRect(x + 2, y + 2, w - 4, 1);
-          ctx3.fillRect(x + 2, y + h - 3, w - 4, 1);
+          ctx3.fillRect(x + 5, y + 2, w - 10, 1);
+          ctx3.fillRect(x + 5, y + h - 3, w - 10, 1);
           if (w > 20) drawText(ctx3, "?", x + w / 2, y + h / 2 - 7, { align: "center", scale: 2, color: "#ffd25a", outline: "#3a0a1a" });
           void t;
         }
@@ -84117,30 +84330,28 @@ Water-droplet money from fish and your tank.`;
             ctx3.globalCompositeOperation = "lighter";
             ctx3.fillStyle = rgba(R8.color, burst2 * 0.7);
             const e = Math.round((1 - burst2) * 18);
-            ctx3.fillRect(x - e, y - e, w + e * 2, h + e * 2);
+            pixelRoundFill(ctx3, x - e, y - e, w + e * 2, h + e * 2, 5 + e);
             ctx3.globalCompositeOperation = "source-over";
           }
           if (ri >= 3) {
             ctx3.globalCompositeOperation = "lighter";
             ctx3.fillStyle = rgba(R8.color, 0.2 + 0.1 * Math.sin(t * 4 + c.i));
-            ctx3.fillRect(x - 3, y - 3, w + 6, h + 6);
+            pixelRoundFill(ctx3, x - 3, y - 3, w + 6, h + 6, 8);
             ctx3.globalCompositeOperation = "source-over";
           }
-          ctx3.fillStyle = "#100810";
-          ctx3.fillRect(x, y, w, h);
+          pixelRoundFill(ctx3, x, y, w, h, 5, "#100810");
+          pixelRoundFill(ctx3, x + 1, y + 1, w - 2, h - 2, 4, R8.color);
+          ctx3.save();
+          pixelRectPath(ctx3, x + 2, y + 2, w - 4, h - 4, 3);
+          ctx3.clip();
           for (let yy = 1; yy < h - 1; yy += 2) {
             ctx3.fillStyle = mix(mix(R8.dark, "#1a0e1a", 0.4), "#0e0810", yy / h);
             ctx3.fillRect(x + 1, y + yy, w - 2, 2);
           }
-          ctx3.fillStyle = R8.color;
-          ctx3.fillRect(x + 1, y + 1, w - 2, 1);
-          ctx3.fillRect(x + 1, y + h - 2, w - 2, 1);
-          ctx3.fillRect(x + 1, y + 1, 1, h - 2);
-          ctx3.fillRect(x + w - 2, y + 1, 1, h - 2);
+          ctx3.restore();
           if (w < cwMin) return;
           ctx3.save();
-          ctx3.beginPath();
-          ctx3.rect(x + 2, y + 2, w - 4, h - 4);
+          pixelRectPath(ctx3, x + 2, y + 2, w - 4, h - 4, 3);
           ctx3.clip();
           drawItem(this.game.ui ? ctx3 : ctx3, c.id, Math.round(x + w / 2), y + 58, { box: [w - 10, 50], t: t * 1.4, spin: true, look: this.game.state.character });
           ctx3.restore();
@@ -84278,12 +84489,8 @@ Water-droplet money from fish and your tank.`;
             const tw = measureText(label3, "small") + 12;
             const r = { x: tx, y: y - 10, w: tw, h: 12 };
             const on = this.tab === id2, hov = ui.hover(r);
-            ctx3.fillStyle = on ? "#2a6ab8" : hov ? "#1f5aa8" : "#18488a";
-            ctx3.fillRect(r.x, r.y, r.w, r.h + 2);
-            ctx3.fillStyle = "#e8f6ff";
-            ctx3.fillRect(r.x, r.y, r.w, 1);
-            ctx3.fillRect(r.x, r.y, 1, r.h);
-            ctx3.fillRect(r.x + r.w - 1, r.y, 1, r.h);
+            pixelRoundFill(ctx3, r.x, r.y, r.w, r.h + 2, 5, "#e8f6ff", "tab");
+            pixelRoundFill(ctx3, r.x + 1, r.y + 1, r.w - 2, r.h + 1, 4, on ? "#2a6ab8" : hov ? "#1f5aa8" : "#18488a", "tab");
             drawText(ctx3, label3, r.x + 6, r.y + 4, { font: "small", color: on ? "#ffffff" : "#9ad0ff" });
             if (hov && inp.pressed) {
               inp.pressed = false;
@@ -84317,10 +84524,8 @@ Water-droplet money from fish and your tank.`;
           ctx3.restore();
           if (maxScroll > 0) {
             const k = this.scroll / maxScroll;
-            ctx3.fillStyle = rgba("#e8f6ff", 0.25);
-            ctx3.fillRect(area.x, area.y + area.h + 3, area.w, 1);
-            ctx3.fillStyle = "#e8f6ff";
-            ctx3.fillRect(Math.round(area.x + k * (area.w - 40)), area.y + area.h + 2, 40, 3);
+            pixelRoundFill(ctx3, area.x, area.y + area.h + 3, area.w, 1, "pill", rgba("#e8f6ff", 0.25));
+            pixelRoundFill(ctx3, Math.round(area.x + k * (area.w - 40)), area.y + area.h + 2, 40, 3, "pill", "#e8f6ff");
           }
           const px4 = x + w - 312, pw = 300;
           ctx3.fillStyle = "#e8f6ff";
@@ -84368,19 +84573,9 @@ Water-droplet money from fish and your tank.`;
           const hov = ui.hover(r);
           const usable = e.n > 0;
           const rar = RARITY[def3?.rarity || "common"];
-          ctx3.fillStyle = on ? rgba("#ffe27a", 0.16) : hov ? rgba("#ffffff", 0.08) : rgba("#06204a", 0.35);
-          ctx3.fillRect(r.x, r.y, r.w, r.h);
-          ctx3.fillStyle = on ? "#ffe27a" : usable ? "#e8f6ff" : rgba("#e8f6ff", 0.35);
-          for (let i = 0; i < r.w; i += 3) {
-            ctx3.fillRect(r.x + i, r.y, 2, 1);
-            ctx3.fillRect(r.x + i, r.y + r.h - 1, 2, 1);
-          }
-          for (let i = 0; i < r.h; i += 3) {
-            ctx3.fillRect(r.x, r.y + i, 1, 2);
-            ctx3.fillRect(r.x + r.w - 1, r.y + i, 1, 2);
-          }
-          ctx3.fillStyle = rar.color;
-          ctx3.fillRect(r.x + 2, r.y + 2, 6, 2);
+          pixelRoundFill(ctx3, r.x, r.y, r.w, r.h, 6, on ? rgba("#ffe27a", 0.16) : hov ? rgba("#ffffff", 0.08) : rgba("#06204a", 0.35));
+          pixelDashRing(ctx3, r.x, r.y, r.w, r.h, 6, on ? "#ffe27a" : usable ? "#e8f6ff" : rgba("#e8f6ff", 0.35));
+          pixelRoundFill(ctx3, r.x + 4, r.y + 3, 7, 3, "pill", rar.color);
           const bob = on ? Math.round(Math.sin(t * 5) * 1) : 0;
           if (e.known) {
             const spr4 = buildingSprite(e.id, { scale: 0.22, force: true });
@@ -84411,8 +84606,7 @@ Water-droplet money from fish and your tank.`;
           if (e.n > 0) {
             const txt = "x" + e.n;
             const tw = measureText(txt, "small") + 4;
-            ctx3.fillStyle = "#ffe27a";
-            ctx3.fillRect(r.x + r.w - tw - 2, r.y + 2, tw, 8);
+            pixelRoundFill(ctx3, r.x + r.w - tw - 4, r.y + 2, tw + 2, 8, "pill", "#ffe27a");
             drawText(ctx3, txt, r.x + r.w - tw, r.y + 3, { font: "small", color: "#3a2a0a" });
           }
           if (e.built && !e.n) drawText(ctx3, "BUILT", r.x + r.w - 3, r.y + 3, { font: "small", align: "right", color: "#9affc8" });
@@ -84573,8 +84767,7 @@ Water-droplet money from fish and your tank.`;
         drawDiorama(ctx3, b, def3, pv, t) {
           const g = this.game;
           ctx3.save();
-          ctx3.beginPath();
-          ctx3.rect(pv.x, pv.y, pv.w, pv.h);
+          pixelRectPath(ctx3, pv.x, pv.y, pv.w, pv.h, 6);
           ctx3.clip();
           const deep = g.ocean?.biome?.id === "abyss";
           const grd = pixelGradient(ctx3, 0, pv.y, 0, pv.y + pv.h, [[0, deep ? "#1a2050" : "#4ab8d0"], [1, deep ? "#0a0a20" : "#1a5578"]], 5);
@@ -84619,11 +84812,7 @@ Water-droplet money from fish and your tank.`;
           }
           if (Math.random() < 0.06) g.particles?.bubble(pv.x + 10 + Math.random() * (pv.w - 20), ground - 2, { layer: "ui", life: 2.5, vy: -14 });
           ctx3.restore();
-          ctx3.fillStyle = "#1a0e08";
-          ctx3.fillRect(pv.x - 1, pv.y - 1, pv.w + 2, 1);
-          ctx3.fillRect(pv.x - 1, pv.y + pv.h, pv.w + 2, 1);
-          ctx3.fillRect(pv.x - 1, pv.y, 1, pv.h);
-          ctx3.fillRect(pv.x + pv.w, pv.y, 1, pv.h);
+          pixelHalo(ctx3, pv.x, pv.y, pv.w, pv.h, 6, "#1a0e08", 1);
         }
         drawProduction(ctx3, ui, b, a, t) {
           const g = this.game;
@@ -85529,7 +85718,7 @@ Water-droplet money from fish and your tank.`;
     const water = m.color("#4ac8f4", { jitter: 0.06 }), waterD = m.color("#2a96d8", { jitter: 0.05 }), rim = m.color("#f4fbff", { jitter: 0.02 });
     const frame2 = m.color("#c8dcec", {}), sand = m.color("#f2dc9a", { jitter: 0.12 }), fish = m.color("#c4943e", {}), fishT = m.color("#ffc94a", {}), fishS = m.color("#4a3416", {}), lip = m.color("#fb8a94", {});
     const plant3 = m.color("#5ccf4a", { jitter: 0.1 }), coralP = m.color("#ff74b4", {}), coralY = m.color("#ffd23a", {}), cork = m.color("#c89058", { jitter: 0.1 }), glass2 = m.color("#bff2ff", { emissive: 0.15 });
-    const fishAt = (x, y, z) => {
+    const fishAt2 = (x, y, z) => {
       m.box(x, y, z, x + 2, y + 1, z, fish);
       m.set(x, y + 1, z, fishS);
       m.set(x - 1, y, z, fishT);
@@ -85550,7 +85739,7 @@ Water-droplet money from fish and your tank.`;
         m.cylinder(14, 6, 15, 15, r - 2.5, rim, "y");
         m.paint(() => m.box(0, 0, 0, 27, 3, 11, sand));
       }
-      fishAt(12, 9, 11);
+      fishAt2(12, 9, 11);
       m.paint(() => {
         for (let y = 2; y < 18; y++) m.set(8, y, 11, glass2);
       });
@@ -85571,8 +85760,8 @@ Water-droplet money from fish and your tank.`;
         const hgt = 4 + i * 7 % 4;
         m.line(x, H8[0] + 2, 10, x + (i % 2 ? 1 : -1), H8[0] + 2 + hgt, 10, c, id2 === "reeftank" ? 0.9 : 0.4);
       }
-      fishAt(Math.round((W11[0] + W11[1]) / 2) - 1, Math.round((H8[0] + H8[1]) / 2) + 1, 11);
-      if (id2 !== "smalltank") fishAt(W11[0] + 4, H8[1] - 4, 11);
+      fishAt2(Math.round((W11[0] + W11[1]) / 2) - 1, Math.round((H8[0] + H8[1]) / 2) + 1, 11);
+      if (id2 !== "smalltank") fishAt2(W11[0] + 4, H8[1] - 4, 11);
       if (id2 === "wallaquarium") m.box(0, 1, 0, 27, 1, 11, frame2);
     }
     return { m, yaw: 0, pitch: 14 };
@@ -85978,7 +86167,7 @@ Water-droplet money from fish and your tank.`;
   }
   function glassCard(ctx3, x, y, w, h, o = {}) {
     const al = o.alpha ?? 0.95;
-    pixelShadow(ctx3, x, y, w, h, 1, 2, { n: notchOf(o.r ?? 8, w, h), alpha: 0.18, color: "#0a4a7a" });
+    pixelShadow(ctx3, x, y, w, h, 1, 2, { r: o.r ?? 8, alpha: 0.18, color: "#0a4a7a" });
     drawAeroSurface(ctx3, x, y, w, h, { top: "#ffffff", mid: "#f2fbff", bot: o.bottom || "#d6f0fb", a: [al, Math.max(0, al - 0.03)], edge: o.edge || "#5a9ec4", r: o.r ?? 8, gloss: 0.45, glossH: Math.min(20, Math.round(h * 0.3)), rim: 1, glow: 0.25, glowColor: "#bfeaff" });
   }
   function pill(ui, ctx3, x, y, w, h, label3, o = {}) {
@@ -86020,12 +86209,7 @@ Water-droplet money from fish and your tank.`;
           if (ic) ctx3.drawImage(ic, tx + 2, ty + 2);
         }
         drawFishThumb(ctx3, c.id, tx + 10, ty + 11, 15, ui.time);
-        if (k.kind === "rarity") {
-          ctx3.fillStyle = "#0c3a52";
-          ctx3.fillRect(tx + 12, ty + 12, 6, 6);
-          ctx3.fillStyle = RARITY[k.id]?.color || "#ffffff";
-          ctx3.fillRect(tx + 13, ty + 13, 4, 4);
-        }
+        if (k.kind === "rarity") pixelBubble2(ctx3, tx + 15, ty + 15, 3, { tint: RARITY[k.id]?.color || "#ffffff", iris: false });
         tip = fishLabel(c.id) + " (kept, not in the tank)";
       }
       const txt = c.kind === "aero" ? fmtAero(c.need) : `${Math.min(c.have, 999)}/${c.need}`;
@@ -88645,10 +88829,7 @@ Water-droplet money from fish and your tank.`;
     return ic && ic.width > 1 ? ic : glyph("gem", 1);
   }
   function checkBadge(ctx3, x, y) {
-    ctx3.fillStyle = AERO.ink;
-    ctx3.fillRect(x, y, 10, 10);
-    ctx3.fillStyle = "#5cc832";
-    ctx3.fillRect(x + 1, y + 1, 8, 8);
+    pixelBubble2(ctx3, x + 5, y + 5, 5, { tone: "green", iris: false, gloss: false });
     ctx3.fillStyle = "#ffffff";
     for (const [px4, py] of [[2, 4], [3, 5], [4, 4], [5, 3], [6, 2], [3, 4]]) ctx3.fillRect(x + 1 + px4, y + 1 + py, 1, 1);
   }
@@ -89028,9 +89209,7 @@ Water-droplet money from fish and your tank.`;
           this.rect = r;
           const press = inp.pressed;
           if (this.confirm) inp.pressed = false;
-          ctx3.fillStyle = rgba("#03183a", 0.22);
-          ctx3.fillRect(r.x + 6, r.y + r.h, r.w - 10, 3);
-          ctx3.fillRect(r.x + r.w, r.y + 6, 3, r.h - 10);
+          pixelShadow(ctx3, r.x, r.y, r.w, r.h, 3, 3, { r: 10, alpha: 0.22 });
           const room = drawWardrobeRoom(ctx3, scene2, this.t, { spin: this.yaw });
           const stage = { x: scene2.x, y: r.y + 30, w: col.x - 6 - scene2.x, h: scene2.y + scene2.h - (r.y + 30) };
           this.drawStage(ctx3, ui, stage, room, dt);
@@ -89213,14 +89392,7 @@ Water-droplet money from fish and your tank.`;
             const gl2 = glyph(id2);
             const bob = active ? Math.round(Math.sin(this.t * 4)) : 0;
             ctx3.drawImage(gl2, Math.round(x + (cw - gl2.width) / 2), Math.round(y + (ch - gl2.height) / 2) + bob - (hov && !active ? 1 : 0));
-            if (this.slotHasNew(id2)) {
-              ctx3.fillStyle = AERO.ink;
-              ctx3.fillRect(x + cw - 7, y + 1, 6, 6);
-              ctx3.fillStyle = "#ff5a6a";
-              ctx3.fillRect(x + cw - 6, y + 2, 4, 4);
-              ctx3.fillStyle = "#ffd0d4";
-              ctx3.fillRect(x + cw - 6, y + 2, 1, 1);
-            }
+            if (this.slotHasNew(id2)) pixelBubble2(ctx3, x + cw - 4, y + 4, 3, { tone: "red", iris: false });
             if (hov) ui.tip = id2 === "boat" ? "Boat" : WARDROBE_SLOTS.find((s) => s.id === id2)?.name;
             if (ui.clicked(rr4) && !active) {
               this.tab = id2;
@@ -89265,10 +89437,8 @@ Water-droplet money from fish and your tank.`;
           if (maxScroll > 0) {
             const th = Math.max(14, b.h * b.h / (b.h + maxScroll));
             const ty = b.y + sc / maxScroll * (b.h - th);
-            ctx3.fillStyle = "rgba(12,58,82,0.15)";
-            ctx3.fillRect(b.x + b.w - 2, b.y, 2, b.h);
-            ctx3.fillStyle = "#2fa8e8";
-            ctx3.fillRect(b.x + b.w - 2, Math.round(ty), 2, Math.round(th));
+            pixelRoundFill(ctx3, b.x + b.w - 3, b.y, 3, b.h, "pill", "rgba(12,58,82,0.15)");
+            pixelRoundFill(ctx3, b.x + b.w - 3, Math.round(ty), 3, Math.round(th), "pill", "#2fa8e8");
           }
           if (hovItem) {
             ui.tip = hovItem.name;
@@ -89296,8 +89466,7 @@ Water-droplet money from fish and your tank.`;
           const R8 = RARITY[it2.rarity] || RARITY.common;
           const lift = hov ? -1 : 0;
           drawAeroButton(ctx3, c.x, c.y, c.w, c.h, { tone: sel ? "sky" : worn ? "white" : "frost", state: hov ? "hover" : "normal", radius: 5 });
-          ctx3.fillStyle = it2.rarity === "common" ? "#b8c6d4" : R8.color;
-          ctx3.fillRect(c.x + 4, c.y + c.h - 5 + lift, c.w - 8, 2);
+          pixelRoundFill(ctx3, c.x + 5, c.y + c.h - 6 + lift, c.w - 10, 3, "pill", it2.rarity === "common" ? "#b8c6d4" : R8.color);
           if (it2.rarity === "legendary" || it2.rarity === "epic") drawSparkle(ctx3, c.x + c.w - 7, c.y + c.h - 10 + lift, 1, 0.6 + 0.4 * Math.sin(t * 4 + c.x), it2.rarity === "legendary" ? "#fff2a0" : "#ffe0ff");
           const cx = c.x + c.w / 2;
           const a0 = ctx3.globalAlpha;
@@ -89439,8 +89608,7 @@ Water-droplet money from fish and your tank.`;
           const g = this.game, c = this.confirm, st = g.state;
           c.t += dt;
           const k = Math.min(1, c.t * 5);
-          ctx3.fillStyle = rgba("#04203e", 0.42 * k);
-          ctx3.fillRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+          pixelRoundFill(ctx3, r.x + 4, r.y + 4, r.w - 8, r.h - 8, 6, rgba("#04203e", 0.42 * k));
           const w = 236, h = 100, x = Math.round(r.x + (r.w - w) / 2), y = Math.round(r.y + (r.h - h) / 2 + (1 - (ease.outBack ? ease.outBack(k) : k)) * 10);
           const box2 = { x, y, w, h };
           drawAeroSurface(ctx3, x, y, w, h, { tone: "frost", r: 8, gloss: 0.4, glossH: 14, curve: 2, rim: 0.9, glow: 0.4, depth: 2, block: 4, seed: 263 });
@@ -89562,8 +89730,7 @@ Water-droplet money from fish and your tank.`;
             const hov = ui.hover(r) && !this.confirm, own2 = this.partOwned(this.boatSlot, p), worn = parts[this.boatSlot] === p.id, sel = this.selPartLock === p;
             const R8 = RARITY[p.rarity] || RARITY.common;
             drawAeroButton(ctx3, x, y, cw, chh, { tone: sel ? "sky" : worn ? "white" : "frost", state: hov ? "hover" : "normal", radius: 5 });
-            ctx3.fillStyle = p.rarity === "common" ? "#b8c6d4" : R8.color;
-            ctx3.fillRect(x + 4, y + chh - 5, cw - 8, 2);
+            pixelRoundFill(ctx3, x + 5, y + chh - 6, cw - 10, 3, "pill", p.rarity === "common" ? "#b8c6d4" : R8.color);
             const a0 = ctx3.globalAlpha;
             if (!own2) ctx3.globalAlpha = a0 * 0.55;
             this.drawPartIcon(ctx3, this.boatSlot, p, x + cw / 2, y + chh / 2 - 1);
@@ -89935,8 +90102,8 @@ Water-droplet money from fish and your tank.`;
         LOOKS2.forEach((L4, i) => {
           if (view === "all" && i > 6) return;
           const x = 50 + i * 90;
-          const pose2 = ["idle", "wave", "cheer", "reel", "hold", "sad", "pull", "idle", "wave", "cast"][i];
-          drawCharacter(g, x, y0, { pose: pose2, t: t + i * 0.3, facing: i % 2 ? -1 : 1, look: L4, fish, id: "o" + i });
+          const pose3 = ["idle", "wave", "cheer", "reel", "hold", "sad", "pull", "idle", "wave", "cast"][i];
+          drawCharacter(g, x, y0, { pose: pose3, t: t + i * 0.3, facing: i % 2 ? -1 : 1, look: L4, fish, id: "o" + i });
           label3(normalizeLook(L4).tint, x, y0 + 12);
         });
       }
@@ -89956,12 +90123,12 @@ Water-droplet money from fish and your tank.`;
       }
       if (view === "turn") {
         const sc = Number(params2.get("scale") || 2.4);
-        const pose2 = params2.get("pose") || "show";
+        const pose3 = params2.get("pose") || "show";
         [0, -40, -90, 180, 40].forEach((yw, i) => {
-          drawCharacter(g, 100 + i * 190, 300, { pose: pose2, t: fixedT ?? 0, yaw: yw, scale: sc, look, id: "tt" + i });
+          drawCharacter(g, 100 + i * 190, 300, { pose: pose3, t: fixedT ?? 0, yaw: yw, scale: sc, look, id: "tt" + i });
           label3("yaw " + yw, 100 + i * 190, 306);
         });
-        LOOKS2.slice(1, 6).forEach((L4, i) => drawCharacter(g, 100 + i * 190, 520, { pose: pose2, t: fixedT ?? 0, yaw: -30, scale: 2, look: L4, id: "tu" + i }));
+        LOOKS2.slice(1, 6).forEach((L4, i) => drawCharacter(g, 100 + i * 190, 520, { pose: pose3, t: fixedT ?? 0, yaw: -30, scale: 2, look: L4, id: "tu" + i }));
       }
       if (view === "npcs") {
         label3("NPCS (scale 1, then scale 2 talking)", 480, 4, "#fff6c8");
@@ -90063,12 +90230,12 @@ Water-droplet money from fish and your tank.`;
     const fi = Math.max(0, Math.min(n2 - 1, Math.round(k * (n2 - 1))));
     return (fi + 0.5) / n2 * dur;
   }
-  function poseT(pose2, k) {
-    const [n2, d] = POSE_N[pose2] || [8, 1];
+  function poseT(pose3, k) {
+    const [n2, d] = POSE_N[pose3] || [8, 1];
     return frameT(n2, k, d);
   }
-  function poseFrameT(pose2, fi) {
-    const [n2, d] = POSE_N[pose2] || [8, 1];
+  function poseFrameT(pose3, fi) {
+    const [n2, d] = POSE_N[pose3] || [8, 1];
     return (fi + 0.5) / n2 * d;
   }
   var CHEST_TOOL, R4, L2, S14, TAU8, mixA, smooth3, REST, SMASH, CHIS, TAPS, POSE_N, CHEST_POSES;
@@ -92637,11 +92804,11 @@ Water-droplet money from fish and your tank.`;
         }
         drawHero(ctx3, S15) {
           const g = this.game, k = this.k;
-          const { pose: pose2, t } = this.heroPose();
+          const { pose: pose3, t } = this.heroPose();
           const top = this.chestTop();
           const mood = this.moodT > 0 ? this.mood : this.phase === "loot" ? "happy" : null;
           try {
-            this.heroA = drawCharacter(ctx3, this.heroX(S15), S15.floorY, { pose: pose2, t, facing: 1, scale: CHAR_S * k, look: g.state.character, lookAt: this.phase === "loot" ? [top[0], top[1] - 60 * k] : top, id: "chest", mood, trail: false });
+            this.heroA = drawCharacter(ctx3, this.heroX(S15), S15.floorY, { pose: pose3, t, facing: 1, scale: CHAR_S * k, look: g.state.character, lookAt: this.phase === "loot" ? [top[0], top[1] - 60 * k] : top, id: "chest", mood, trail: false });
           } catch (e) {
             if (!this.charErr) {
               this.charErr = true;
@@ -92707,10 +92874,7 @@ Water-droplet money from fish and your tank.`;
             const hov = ui.hover(pill3);
             ctx3.drawImage(aeroCached(`chestskip|${pill3.w}|${pill3.h}|${hov}`, () => aeroSurface(pill3.w, pill3.h, { tone: hov ? "aqua" : "dark", r: "pill", gloss: 0.6, glossH: 7, rim: 0.8 })), pill3.x, pill3.y);
             const fw = Math.round((pill3.w - 8) * clamp012(this.skipHold / 0.55));
-            if (fw > 0) {
-              ctx3.fillStyle = "rgba(138,232,74,0.85)";
-              ctx3.fillRect(pill3.x + 4, pill3.y + 4, fw, pill3.h - 8);
-            }
+            if (fw > 0) pixelRoundFill(ctx3, pill3.x + 4, pill3.y + 4, Math.max(pill3.h - 8, fw), pill3.h - 8, "pill", "rgba(138,232,74,0.85)");
             drawText(ctx3, "Hold to skip", pill3.x + pill3.w / 2, pill3.y + Math.round(pill3.h / 2) - 3, { align: "center", color: "#ffffff", shadow: "#0a1e3a" });
           }
           if ((this.phase === "intro" || this.phase === "play") && !this.finishAt && ui.button(ctx3, S15.W - 34, 44, 24, 24, "", { icon: "cross", tip: "Later (Esc)" })) ui.close(this.id);
@@ -92844,10 +93008,9 @@ Water-droplet money from fish and your tank.`;
           const x = Math.round(c.x + (c.w - w) / 2), y = Math.round(c.y + (c.h - h) / 2);
           ctx3.drawImage(aeroCached(`lootcard|${w}|${h}|${col}`, () => aeroSurface(w, h, { tone: "frost", r: 8, gloss: 0.6, glossH: Math.round(14 * k), rim: 0.9, glow: 0.5, glowColor: col })), x, y);
           if (sx2 < 0.6) return;
-          ctx3.fillStyle = col;
-          ctx3.fillRect(x + 4, y + h - Math.round(22 * k), w - 8, Math.round(18 * k));
+          pixelRoundFill(ctx3, x + 4, y + h - Math.round(22 * k), w - 8, Math.round(18 * k), 5, col);
           ctx3.fillStyle = "rgba(255,255,255,0.5)";
-          ctx3.fillRect(x + 4, y + h - Math.round(22 * k), w - 8, 2);
+          ctx3.fillRect(x + 7, y + h - Math.round(22 * k), w - 14, 2);
           const ri = ["common", "uncommon", "rare", "epic", "legendary"].indexOf(c.rarity) + 1;
           for (let i = 0; i < ri; i++) ctx3.drawImage(partSprite("star", i < ri ? mix(col, "#ffffff", 0.3) : "#8090a0", 1), Math.round(x + w / 2 - ri * 4 + i * 8 - 2), y + 5);
           const bob = Math.round(Math.sin(this.t * 3 + c.x) * 1.5);
@@ -92913,13 +93076,13 @@ Water-droplet money from fish and your tank.`;
       g.fillStyle = "#5aa8d0";
       g.fillRect(0, 0, W11, H8);
       let y = 120;
-      for (const pose2 of poses2) {
-        const [n2, dur] = POSE_N[pose2] || [8, pose2.includes("walk") ? 0.56 : 1.5];
-        drawText(g, pose2, 8, y - 100, { color: "#ffffff", shadow: "#000" });
+      for (const pose3 of poses2) {
+        const [n2, dur] = POSE_N[pose3] || [8, pose3.includes("walk") ? 0.56 : 1.5];
+        drawText(g, pose3, 8, y - 100, { color: "#ffffff", shadow: "#000" });
         for (let i = 0; i < n2; i++) {
           const x = 70 + i * 110;
           const tt = (i + 0.5) / n2 * dur;
-          const a = drawCharacter(g, x, y, { pose: pose2, t: tt, facing: 1, scale: sc, look, rod: false, trail: false, id: "dv" + pose2 + i });
+          const a = drawCharacter(g, x, y, { pose: pose3, t: tt, facing: 1, scale: sc, look, rod: false, trail: false, id: "dv" + pose3 + i });
           g.fillStyle = "#ff2a6a";
           g.fillRect(a.rodTip[0] - 1, a.rodTip[1] - 1, 3, 3);
         }
@@ -93940,6 +94103,547 @@ Water-droplet money from fish and your tank.`;
     }
   });
 
+  // src/gfx/fishtitle.js
+  function makePath(pts) {
+    let s = 0;
+    const out = [{ x: pts[0][0], y: pts[0][1], s: 0 }];
+    for (let i = 1; i < pts.length; i++) {
+      s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      out.push({ x: pts[i][0], y: pts[i][1], s });
+    }
+    const L4 = s;
+    const at = (q) => {
+      if (q <= 0 || q >= L4) {
+        const a = q <= 0 ? out[0] : out[out.length - 1], b = q <= 0 ? out[1] : out[out.length - 2];
+        const dx = q <= 0 ? b.x - a.x : a.x - b.x, dy = q <= 0 ? b.y - a.y : a.y - b.y, d = Math.hypot(dx, dy) || 1;
+        const e = q <= 0 ? q : q - L4;
+        return { x: a.x + dx / d * e, y: a.y + dy / d * e, a: Math.atan2(dy, dx) };
+      }
+      let lo = 0, hi = out.length - 1;
+      while (hi - lo > 1) {
+        const m = lo + hi >> 1;
+        if (out[m].s < q) lo = m;
+        else hi = m;
+      }
+      const A2 = out[lo], B2 = out[hi], k = (q - A2.s) / Math.max(1e-6, B2.s - A2.s);
+      return { x: lerp(A2.x, B2.x, k), y: lerp(A2.y, B2.y, k), a: Math.atan2(B2.y - A2.y, B2.x - A2.x) };
+    };
+    return { L: L4, at, pts: out };
+  }
+  function bezPts(segs) {
+    const pts = [];
+    for (const [p0, c0, c1, p1] of segs) {
+      for (let i = pts.length ? 1 : 0; i <= 40; i++) {
+        const t = i / 40, u = 1 - t;
+        pts.push([u * u * u * p0[0] + 3 * u * u * t * c0[0] + 3 * u * t * t * c1[0] + t * t * t * p1[0], u * u * u * p0[1] + 3 * u * u * t * c0[1] + 3 * u * t * t * c1[1] + t * t * t * p1[1]]);
+      }
+    }
+    return pts;
+  }
+  function ringPts(cx, cy, rx2, ry2) {
+    const pts = [];
+    for (let i = 0; i <= 96; i++) {
+      const a = -Math.PI / 2 + i / 96 * TAU;
+      pts.push([cx + Math.cos(a) * rx2, cy + Math.sin(a) * ry2]);
+    }
+    return pts;
+  }
+  function strokePath(st) {
+    if (st.line) return makePath([[st.line[0], st.line[1]], [st.line[2], st.line[3]]]);
+    if (st.bez) return makePath(bezPts(st.bez));
+    if (st.ring) return makePath(ringPts(...st.ring));
+    return makePath([[0, 0], [1, 0]]);
+  }
+  function fishGeo(key) {
+    if (GEO.has(key)) return GEO.get(key);
+    const [id2, mut] = String(key).split(":");
+    const sp = SPECIES_BY_ID[id2];
+    let g = null;
+    if (sp) {
+      try {
+        const c = compiled(sp.look, mut ? { mutation: mut } : null, sp.id);
+        if (c.kind === "chain") g = { sp, c, chain: true, r: c.chain?.r || 6 };
+        else {
+          const q = rigGeom(c, { sw: 0, angle: 0, scale: 1, inflate: 0, still: true });
+          g = { sp, c, w: Math.max(6, q.w || 30), h: Math.max(4, q.h || 14), cx: (q.w || 30) / 2 - (q.ox || 15), cy: (q.h || 14) / 2 - (q.oy || 7), solid: c.real ? c.real.plan === "solid" : !!c.kind };
+        }
+      } catch (e) {
+        g = null;
+      }
+    }
+    GEO.set(key, g);
+    return g;
+  }
+  function pose2(theta) {
+    const c = Math.cos(theta), s = Math.sin(theta);
+    if (c >= -1e-6) return { facing: 1, angle: Math.atan2(s, c), m: [c, s, -s, c] };
+    return { facing: -1, angle: Math.atan2(Math.sin(Math.PI - theta), Math.cos(Math.PI - theta)), m: [c, s, s, -c] };
+  }
+  function buildFishTitle(text = "FISHTOP", o = {}) {
+    const W11 = o.weight ?? 2;
+    const gap = o.gap ?? 1.05;
+    const glyphs2 = { ...GLYPHS4, ...o.letters || {} };
+    const title3 = { text, weight: W11, letters: [], fish: [], eels: [], h: 10, w: 0, backs: /* @__PURE__ */ new Map() };
+    let x = 0, order2 = 0;
+    const chars = [...String(text).toUpperCase()];
+    chars.forEach((ch, li) => {
+      const G = glyphs2[ch];
+      if (!G) {
+        x += 4;
+        return;
+      }
+      const L4 = { ch, x, w: G.w, i: li, strokes: [], n: 0 };
+      title3.letters.push(L4);
+      G.strokes.forEach((st, si) => {
+        const P7 = strokePath(st);
+        const ox = x;
+        const path = { L: P7.L, at: (q) => {
+          const r = P7.at(q);
+          return { x: r.x + ox, y: r.y, a: r.a };
+        }, pts: P7.pts.map((p) => ({ x: p.x + ox, y: p.y, s: p.s })) };
+        L4.strokes.push({ path, closed: !!st.ring });
+        const ids = st.sp.filter((id2) => fishGeo(id2));
+        if (!ids.length) return;
+        if (st.mode === "eel") {
+          const g = fishGeo(ids[0]);
+          if (!g.chain) return;
+          const s = W11 * 0.56 * (st.k || 1) / g.r;
+          title3.eels.push({ g, path, s, seg: g.r * s * 1.15, li, order: order2++, ph: hash2(li, si, 3) });
+          L4.n++;
+          return;
+        }
+        const geos = ids.map(fishGeo).filter((g) => g && !g.chain);
+        if (!geos.length) return;
+        const scaleOf = (g) => W11 * (SIZE_K[g.sp.id] ?? 1.15) * (st.k || 1) / g.h;
+        if (st.mode === "upright") {
+          const g = geos[0], s = scaleOf(g), hh = g.h * s;
+          const n4 = Math.max(1, Math.round(P7.L / (hh * 0.78)));
+          for (let i = 0; i < n4; i++) {
+            const q = n4 === 1 ? P7.L / 2 : hh * 0.4 + i / (n4 - 1) * (P7.L - hh * 0.8);
+            const p = path.at(q);
+            title3.fish.push({ g: geos[i % geos.length], s, x: p.x, y: p.y, a: 0, upright: true, facing: i % 2 ? -1 : 1, li, order: order2++, ph: hash2(li * 7 + si, i, 11), path, q });
+            L4.n++;
+          }
+          return;
+        }
+        const g0 = geos[0], s0 = scaleOf(g0), len = g0.w * s0 * 0.86;
+        let n2;
+        if (st.mode === "ring") n2 = Math.max(3, Math.round(P7.L / (len * 0.92)));
+        else n2 = Math.max(1, Math.ceil((P7.L - len) / (len * 0.92) - 0.2) + 1);
+        for (let i = 0; i < n2; i++) {
+          const g = geos[i % geos.length], s = scaleOf(g), ln = g.w * s * 0.86;
+          let q;
+          if (st.mode === "ring") q = i / n2 * P7.L;
+          else q = n2 === 1 ? P7.L / 2 : ln / 2 + i / (n2 - 1) * (P7.L - ln);
+          const p = path.at(q);
+          title3.fish.push({ g, s, x: p.x, y: p.y, a: p.a, li, order: order2++, ph: hash2(li * 7 + si, i, 5), path, q, ring: st.mode === "ring" ? { L: P7.L } : null });
+          L4.n++;
+        }
+      });
+      x += G.w + gap;
+    });
+    title3.w = Math.max(1, x - gap);
+    for (const L4 of title3.letters) {
+      L4.cx = L4.x + L4.w / 2;
+      L4.cy = 5;
+    }
+    return title3;
+  }
+  function assemblyEnd(T5) {
+    let e = 0;
+    for (const f of T5.fish) e = Math.max(e, T5.letters.findIndex((L4) => L4.i === f.li) * ASM.letter + f.order % 6 * ASM.fish + ASM.dur);
+    for (const E of T5.eels) e = Math.max(e, T5.letters.findIndex((L4) => L4.i === E.li) * ASM.letter + ASM.eel);
+    return e;
+  }
+  function fishAt(T5, f, t, o) {
+    const W11 = T5.weight;
+    const li = T5.letters.findIndex((L4) => L4.i === f.li);
+    const Lt = T5.letters[li];
+    let x = f.x, y = f.y, a = f.a;
+    if (f.ring && o.ringSpin !== 0) {
+      const p = f.path.at(((f.q + t * 0.55 * (o.speed ?? 1)) % f.ring.L + f.ring.L) % f.ring.L);
+      x = p.x;
+      y = p.y;
+      a = p.a;
+    }
+    const ph = f.ph * TAU, n2 = [-Math.sin(a), Math.cos(a)];
+    const bob = Math.sin(t * 2.1 + ph) * 0.07 * W11, surge = Math.sin(t * 1.3 + ph * 1.7) * 0.06 * W11;
+    x += n2[0] * bob + Math.cos(a) * surge;
+    y += n2[1] * bob + Math.sin(a) * surge;
+    if (f.upright) y += Math.sin(t * 1.6 + ph) * 0.08 * W11;
+    a += f.upright ? 0 : Math.sin(t * 1.7 + ph * 1.3) * 0.06;
+    let vis = 1, flying = 0;
+    if (o.assemble !== false) {
+      const d0 = li * ASM.letter + f.order % 6 * ASM.fish;
+      const u = (t - d0) / ASM.dur;
+      if (u <= 0) return null;
+      if (u < 1) {
+        const side = o.from === "below" ? 0 : Lt.cx < T5.w / 2 ? -1 : 1;
+        const r = hash2(f.order, 17, 3);
+        const sx2 = side === 0 ? f.x + (r - 0.5) * T5.w * 0.5 : side < 0 ? -T5.w * 0.35 - r * 10 : T5.w * 1.35 + r * 10;
+        const sy2 = side === 0 ? 30 + r * 6 : f.y + (r - 0.5) * 16;
+        const cx = lerp(sx2, x, 0.55), cy = Math.min(sy2, y) - 6 - r * 8;
+        const e = ease.outCubic(u), k = 1 - e;
+        const bx = k * k * sx2 + 2 * k * e * cx + e * e * x, by = k * k * sy2 + 2 * k * e * cy + e * e * y;
+        const dx = 2 * k * (cx - sx2) + 2 * e * (x - cx), dy = 2 * k * (cy - sy2) + 2 * e * (y - cy);
+        const ta = Math.atan2(dy, dx);
+        const bl = smoothstep(0.62, 1, u);
+        return { x: bx, y: by, a: f.upright ? 0 : ta + angleDiff(ta, a) * bl, vis: 1, flying: 1, speed: 1 - u };
+      }
+    }
+    if (o.breaks !== false && !f.upright) {
+      const P7 = 3.4, k = Math.floor(t / P7), u = (t - k * P7 - 0.6) / 1.9;
+      if (u > 0 && u < 1 && T5.fish.length && pickBreaker(T5, k) === f) {
+        const out = Math.atan2(f.y - 5, f.x - Lt.cx) || -Math.PI / 2;
+        const ox = Math.cos(out), oy = Math.sin(out) * 0.6 - 0.5, ol = Math.hypot(ox, oy) || 1;
+        const A2 = 1.9 * W11 * Math.sin(Math.PI * u), B2 = 1.5 * W11 * Math.sin(TAU * u);
+        const tx = Math.cos(a), ty = Math.sin(a);
+        const nx = x + ox / ol * A2 + tx * B2, ny = y + oy / ol * A2 + ty * B2;
+        const du = 0.01;
+        const A22 = 1.9 * W11 * Math.sin(Math.PI * (u + du)), B22 = 1.5 * W11 * Math.sin(TAU * (u + du));
+        const vx2 = ox / ol * A22 + tx * B22 - (ox / ol * A2 + tx * B2), vy2 = oy / ol * A22 + ty * B22 - (oy / ol * A2 + ty * B2);
+        const ta = Math.atan2(vy2, vx2), w = Math.sin(Math.PI * u);
+        flying = w;
+        return { x: nx, y: ny, a: a + angleDiff(a, ta) * smoothstep(0, 0.35, w), vis, flying, speed: w };
+      }
+    }
+    return { x, y, a, vis, flying, speed: 0 };
+  }
+  function pickBreaker(T5, k) {
+    const list = T5.breakers || (T5.breakers = T5.fish.filter((f) => !f.upright && !f.ring));
+    if (!list.length) return null;
+    return list[Math.floor(hash2(k, 3, 77) * list.length) % list.length];
+  }
+  function eelPts(T5, E, t, o) {
+    const W11 = T5.weight, P7 = E.path, L4 = P7.L;
+    const li = T5.letters.findIndex((Lt) => Lt.i === E.li);
+    const end = L4 - W11 * 0.75, len = end + W11 * 0.2;
+    let head = end;
+    if (o.assemble !== false) {
+      const u = (t - li * ASM.letter) / ASM.eel;
+      if (u <= 0) return null;
+      head = lerp(-L4 * 0.15, end, ease.outCubic(clamp012(u)));
+    }
+    const n2 = Math.max(4, Math.round(len / E.seg) + 1);
+    const pts = [];
+    for (let i = 0; i < n2; i++) {
+      const q = head - i / (n2 - 1) * len;
+      const p = P7.at(q);
+      const k = i / (n2 - 1);
+      const amp = 0.16 * W11 * smoothstep(0.02, 0.3, k);
+      const w = Math.sin(q * 0.9 - t * 4.2 + E.ph * TAU) * amp;
+      pts.push({ x: p.x - Math.sin(p.a) * w, y: p.y + Math.cos(p.a) * w });
+    }
+    return pts;
+  }
+  function backing(T5, px4) {
+    const key = Math.round(px4 * 100);
+    let B2 = T5.backs.get(key);
+    if (B2) return B2;
+    if (T5.backs.size > 6) T5.backs.delete(T5.backs.keys().next().value);
+    const W11 = T5.weight, pad = Math.ceil(W11 * 1.6 * px4) + 4;
+    const cw = Math.ceil(T5.w * px4) + pad * 2, ch = Math.ceil(T5.h * px4) + pad * 2;
+    const mc = makeCanvas(cw, ch), mg = mc.getContext("2d");
+    mg.lineCap = "round";
+    mg.lineJoin = "round";
+    mg.strokeStyle = "#ffffff";
+    mg.lineWidth = W11 * 1.42 * px4;
+    for (const L4 of T5.letters) for (const S15 of L4.strokes) {
+      mg.beginPath();
+      S15.path.pts.forEach((p, i) => i ? mg.lineTo(pad + p.x * px4, pad + p.y * px4) : mg.moveTo(pad + p.x * px4, pad + p.y * px4));
+      if (S15.closed) mg.closePath();
+      mg.stroke();
+    }
+    const src = mg.getImageData(0, 0, cw, ch).data;
+    const N2 = cw * ch, m = new Uint8Array(N2);
+    for (let i = 0; i < N2; i++) m[i] = src[i * 4 + 3] >= 128 ? 1 : 0;
+    const D2 = new Uint8Array(N2);
+    let q = [];
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const i = y * cw + x;
+      if (!m[i]) continue;
+      if (x === 0 || y === 0 || x === cw - 1 || y === ch - 1 || !m[i - 1] || !m[i + 1] || !m[i - cw] || !m[i + cw]) {
+        D2[i] = 1;
+        q.push(i);
+      }
+    }
+    for (let d = 2; d < 8 && q.length; d++) {
+      const nq = [];
+      for (const i of q) for (const j of [i - 1, i + 1, i - cw, i + cw]) if (j >= 0 && j < N2 && m[j] && !D2[j]) {
+        D2[j] = d;
+        nq.push(j);
+      }
+      q = nq;
+    }
+    const c = makeCanvas(cw, ch), g = c.getContext("2d"), img = g.createImageData(cw, ch), o = img.data;
+    const set = (i, r, gg, b, a) => {
+      o[i * 4] = r;
+      o[i * 4 + 1] = gg;
+      o[i * 4 + 2] = b;
+      o[i * 4 + 3] = a;
+    };
+    const top = pad, bot = pad + T5.h * px4;
+    const unit = Math.max(1, Math.round(px4 / 6));
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const i = y * cw + x;
+      if (!m[i]) continue;
+      const d = D2[i] || 8;
+      const vy2 = clamp012((y - top) / Math.max(1, bot - top));
+      const up = y > 0 && !m[i - cw], dn = y < ch - 1 && !m[i + cw], lf = x > 0 && !m[i - 1];
+      if (d <= unit) {
+        if (dn) set(i, 26, 118, 186, 200);
+        else if (up || lf) set(i, 255, 255, 255, 235);
+        else set(i, 200, 244, 255, 215);
+        continue;
+      }
+      const nearTop = y - unit * 2 >= 0 && !m[i - cw * unit * 2];
+      const nearBot = y + unit * 2 < ch && !m[i + cw * unit * 2];
+      if (nearTop && d <= unit * 2) {
+        set(i, 255, 255, 255, 170);
+        continue;
+      }
+      if (nearBot && d <= unit * 3) {
+        set(i, 60, 158, 222, 120);
+        continue;
+      }
+      const band = Math.min(3, Math.floor(vy2 * 4));
+      const col = [[214, 248, 255, 92], [176, 236, 255, 96], [130, 214, 250, 104], [96, 190, 240, 112]][band];
+      set(i, col[0], col[1], col[2], col[3]);
+      if (hash2(Math.floor(x / unit), Math.floor(y / unit), 9) < 6e-3) set(i, 255, 255, 255, 220);
+    }
+    g.putImageData(img, 0, 0);
+    const sh = makeCanvas(cw, ch), sg = sh.getContext("2d"), si = sg.createImageData(cw, ch);
+    for (let i = 0; i < N2; i++) if (m[i]) {
+      si.data[i * 4] = 6;
+      si.data[i * 4 + 1] = 44;
+      si.data[i * 4 + 2] = 98;
+      si.data[i * 4 + 3] = 70;
+    }
+    sg.putImageData(si, 0, 0);
+    B2 = { canvas: c, shadow: sh, pad, cw, ch };
+    T5.backs.set(key, B2);
+    return B2;
+  }
+  function ctxScale2(ctx3) {
+    if (!ctx3.getTransform) return 1;
+    const m = ctx3.getTransform();
+    const k = Math.hypot(m.a, m.b);
+    return k > 0.05 && k < 40 ? k : 1;
+  }
+  function drawFishTitle(ctx3, x, y, scale, t, o = {}) {
+    const T5 = o.title || defaultTitle();
+    const zk = ctxScale2(ctx3);
+    const px4 = scale * zk;
+    const x0 = x - T5.w * scale / 2, y0 = y - T5.h * scale / 2;
+    const U2 = (ux, uy) => [x0 + ux * scale, y0 + uy * scale];
+    const asmT = T5.asmEnd ?? (T5.asmEnd = assemblyEnd(T5));
+    const done = o.assemble === false || t >= asmT;
+    const ga = ctx3.globalAlpha;
+    const alpha = o.alpha ?? 1;
+    const p0 = rigStats().pending;
+    if (o.backing !== false) {
+      const B2 = backing(T5, px4);
+      const bx = x0 - B2.pad / zk, by = y0 - B2.pad / zk;
+      const prevS = ctx3.imageSmoothingEnabled;
+      ctx3.imageSmoothingEnabled = false;
+      if (done) {
+        if (o.shadow !== false) {
+          ctx3.globalAlpha = ga * alpha;
+          ctx3.drawImage(B2.shadow, Math.round(bx * zk) / zk, Math.round((by + scale * 0.32) * zk) / zk, B2.cw / zk, B2.ch / zk);
+        }
+        ctx3.globalAlpha = ga * alpha;
+        ctx3.drawImage(B2.canvas, Math.round(bx * zk) / zk, Math.round(by * zk) / zk, B2.cw / zk, B2.ch / zk);
+      } else {
+        for (let i = 0; i < T5.letters.length; i++) {
+          const L4 = T5.letters[i];
+          const k = smoothstep(0.55, 1.5, (t - i * ASM.letter) / ASM.dur);
+          if (k <= 0.01) continue;
+          const sx2 = Math.max(0, Math.floor((L4.x - T5.weight) * px4 + B2.pad)), sw = Math.min(B2.cw - sx2, Math.ceil((L4.w + T5.weight * 2) * px4));
+          const dx = bx + sx2 / zk;
+          if (o.shadow !== false) {
+            ctx3.globalAlpha = ga * alpha * k;
+            ctx3.drawImage(B2.shadow, sx2, 0, sw, B2.ch, Math.round(dx * zk) / zk, Math.round((by + scale * 0.32) * zk) / zk, sw / zk, B2.ch / zk);
+          }
+          ctx3.globalAlpha = ga * alpha * k;
+          ctx3.drawImage(B2.canvas, sx2, 0, sw, B2.ch, Math.round(dx * zk) / zk, Math.round(by * zk) / zk, sw / zk, B2.ch / zk);
+        }
+      }
+      ctx3.imageSmoothingEnabled = prevS;
+    }
+    ctx3.globalAlpha = ga * alpha;
+    const time = t * (o.speed ?? 1);
+    for (const E of T5.eels) {
+      const pts = eelPts(T5, E, time, o);
+      if (!pts) continue;
+      const chain2 = pts.map((p) => {
+        const [sx2, sy2] = U2(p.x, p.y);
+        return { x: sx2, y: sy2 };
+      });
+      drawFishRig(ctx3, E.g.c, { x: chain2[0].x, y: chain2[0].y, chain: chain2, scale: E.s * scale, time, swimPhase: time * 1.1, noCull: true, pri: 3 });
+    }
+    const list = [];
+    for (const f of T5.fish) {
+      const st = fishAt(T5, f, time, o);
+      if (st) list.push([f, st]);
+    }
+    list.sort((a, b) => (a[1].flying || 0) - (b[1].flying || 0));
+    for (const [f, st] of list) {
+      const g = f.g, S15 = f.s * scale;
+      let P7, ox, oy;
+      if (f.upright) {
+        P7 = { facing: f.facing, angle: 0, m: [f.facing, 0, 0, 1] };
+      } else P7 = pose2(st.a);
+      const lx = g.cx * S15, ly = g.cy * S15;
+      ox = P7.m[0] * lx + P7.m[2] * ly;
+      oy = P7.m[1] * lx + P7.m[3] * ly;
+      const [sx2, sy2] = U2(st.x, st.y);
+      const sw = time * (0.9 + f.ph * 0.4) + f.ph + st.speed * time * 1.5;
+      drawFishRig(ctx3, g.c, {
+        x: sx2 - ox,
+        y: sy2 - oy,
+        facing: P7.facing,
+        turn: 1,
+        angle: P7.angle,
+        scale: S15,
+        time,
+        swimPhase: sw,
+        tailPhase: sw,
+        finPhase: sw * 1.3,
+        speed01: 0.4 + st.speed * 0.6,
+        emotion: "happy",
+        noCull: true,
+        pri: 3
+      });
+    }
+    ctx3.globalAlpha = ga;
+    const ready3 = rigStats().pending === p0;
+    return { ready: ready3, done, rect: { x: x0, y: y0, w: T5.w * scale, h: T5.h * scale } };
+  }
+  function warmFishTitle(title3, scale, zk = 1) {
+    const T5 = title3 || defaultTitle();
+    scratch5 || (scratch5 = ctxOf(makeCanvas(8, 8)));
+    scratch5.setTransform(zk, 0, 0, zk, 0, 0);
+    const r = drawFishTitle(scratch5, 0, 0, scale, 60, { title: T5, assemble: false, breaks: false, backing: false });
+    scratch5.setTransform(1, 0, 0, 1, 0, 0);
+    return r.ready;
+  }
+  var GLYPHS4, SIZE_K, FISH_TITLE_SPECIES, GEO, DEFAULT, defaultTitle, ASM, scratch5;
+  var init_fishtitle = __esm({
+    "src/gfx/fishtitle.js"() {
+      init_fishrig();
+      init_spritecache();
+      init_fishart();
+      init_species();
+      init_canvas();
+      init_math();
+      GLYPHS4 = {
+        F: { w: 6.4, strokes: [
+          { line: [1, 9.3, 1, 0.9], sp: ["honk"], mode: "line" },
+          { line: [1.4, 1, 6.6, 1], sp: ["honk"], mode: "line" },
+          { line: [1.4, 5.1, 5.4, 5.1], sp: ["honk"], mode: "line" }
+        ] },
+        I: { w: 2.4, strokes: [
+          { line: [1.2, 9.4, 1.2, 0.6], sp: ["seahorse:ocean"], mode: "upright", k: 1 }
+        ] },
+        S: { w: 6.6, strokes: [
+          { bez: [[[0.9, 7.3], [1.3, 9.4], [5.9, 9.7], [5.9, 7.1]], [[5.9, 7.1], [5.9, 4.9], [1.1, 5.2], [1.1, 2.95]], [[1.1, 2.95], [1.1, 0.35], [5.7, 0.4], [5.8, 2.5]]], sp: ["preciouseel"], mode: "eel", k: 0.64 }
+        ] },
+        H: { w: 6.6, strokes: [
+          { line: [1, 9.3, 1, 0.7], sp: ["koi"], mode: "line" },
+          { line: [5.6, 0.7, 5.6, 9.3], sp: ["koi"], mode: "line" },
+          { line: [1.6, 5, 5, 5], sp: ["koi"], mode: "line", k: 0.9 }
+        ] },
+        T: { w: 7, strokes: [
+          { line: [0.4, 1, 6.6, 1], sp: ["gourami"], mode: "line" },
+          { line: [3.5, 2, 3.5, 9.5], sp: ["gourami"], mode: "line" }
+        ] },
+        O: { w: 7, strokes: [
+          { ring: [3.5, 5, 2.55, 3.95], sp: ["puffer"], mode: "ring", k: 1 }
+        ] },
+        P: { w: 6.2, strokes: [
+          { line: [1, 9.4, 1, 0.8], sp: ["parrot"], mode: "line" },
+          { bez: [[[1.5, 1], [6.4, 0.6], [6.4, 5.8], [1.5, 5.4]]], sp: ["parrot"], mode: "line", k: 0.92 }
+        ] }
+      };
+      SIZE_K = { honk: 1.05, seahorse: 2.35, gourami: 1.45, koi: 1.15, unicornfish: 1.2, puffer: 1.15, bubblepuff: 1.25, betta: 1.5, parrot: 1.15, lionfish: 1.5 };
+      FISH_TITLE_SPECIES = Object.fromEntries(Object.entries(GLYPHS4).map(([ch, g]) => [ch, [...new Set(g.strokes.flatMap((s) => s.sp.map((k) => k.split(":")[0])))]]));
+      GEO = /* @__PURE__ */ new Map();
+      buildFishTitle.GLYPHS = GLYPHS4;
+      DEFAULT = null;
+      defaultTitle = () => DEFAULT || (DEFAULT = buildFishTitle("FISHTOP"));
+      ASM = { letter: 0.17, fish: 0.055, dur: 1.35, eel: 1.9 };
+      scratch5 = null;
+    }
+  });
+
+  // src/dev/fishtitle.js
+  var fishtitle_exports = {};
+  __export(fishtitle_exports, {
+    run: () => run9
+  });
+  function run9(params2) {
+    const zk = Number(params2.get("zk") || 2);
+    const W11 = 960, H8 = 540;
+    const cv = document.getElementById("screen");
+    cv.width = W11 * zk;
+    cv.height = H8 * zk;
+    cv.style.width = W11 * 2 + "px";
+    cv.style.height = H8 * 2 + "px";
+    const g = ctxOf(cv);
+    const scale = Number(params2.get("scale") || 11);
+    let letters = {};
+    if (params2.get("L")) {
+      const ch = params2.get("L");
+      const base = { ...buildFishTitle.GLYPHS[ch] };
+      base.strokes = base.strokes.map((st) => ({ ...st, sp: (params2.get("sp") || st.sp.join(",")).split(","), mode: params2.get("mode") || st.mode, k: Number(params2.get("k") || st.k || 1) }));
+      letters = { [ch]: base };
+    }
+    const T5 = buildFishTitle(params2.get("text") || "FISHTOP", { letters });
+    if (params2.get("sync") === "1") setLowpolySync(true);
+    const tFix = params2.has("t") ? Number(params2.get("t")) : null;
+    const bg4 = params2.get("bg") || "sky";
+    window.__ft = { ready: false, done: false };
+    let t02 = null, warm = false;
+    const frame2 = (now11) => {
+      requestAnimationFrame(frame2);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const grd = g.createLinearGradient(0, 0, 0, cv.height);
+      if (bg4 === "dark") {
+        grd.addColorStop(0, "#0a2a5a");
+        grd.addColorStop(1, "#06162e");
+      } else {
+        grd.addColorStop(0, "#1a78e8");
+        grd.addColorStop(0.55, "#7fd0ff");
+        grd.addColorStop(1, "#d8f4ff");
+      }
+      g.fillStyle = grd;
+      g.fillRect(0, 0, cv.width, cv.height);
+      if (bg4 === "cloud") {
+        g.fillStyle = "#ffffff";
+        g.beginPath();
+        g.ellipse(cv.width * 0.4, cv.height * 0.3, cv.width * 0.2, cv.height * 0.08, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      if (!warm) {
+        warm = warmFishTitle(T5, scale, zk);
+        if (!warm) return;
+      }
+      if (t02 === null) t02 = now11;
+      const t = tFix ?? (now11 - t02) / 1e3;
+      g.setTransform(zk, 0, 0, zk, 0, 0);
+      const r = drawFishTitle(g, W11 / 2, H8 * 0.32, scale, t, { title: T5, assemble: params2.get("asm") !== "0" });
+      window.__ft = { ready: r.ready, done: r.done, t, rect: r.rect };
+    };
+    requestAnimationFrame(frame2);
+  }
+  var init_fishtitle2 = __esm({
+    "src/dev/fishtitle.js"() {
+      init_canvas();
+      init_fishtitle();
+      init_lowpolyfish();
+    }
+  });
+
   // src/dev/testlooks.js
   var testlooks_exports = {};
   __export(testlooks_exports, {
@@ -93981,10 +94685,10 @@ Water-droplet money from fish and your tank.`;
   // src/dev/gallery.js
   var gallery_exports = {};
   __export(gallery_exports, {
-    run: () => run9,
+    run: () => run10,
     runGallery: () => runGallery
   });
-  function run9(params2) {
+  function run10(params2) {
     runGallery(TEST_LOOKS, { frozen: params2.has("frozen"), angle: Number(params2.get("angle") || 0), fs: Number(params2.get("fs") || 1) });
   }
   function runGallery(looks, opts = {}) {
@@ -94026,9 +94730,9 @@ Water-droplet money from fish and your tank.`;
   // src/dev/grouper.js
   var grouper_exports = {};
   __export(grouper_exports, {
-    run: () => run10
+    run: () => run11
   });
-  function run10(params2) {
+  function run11(params2) {
     const W11 = Number(params2.get("w") || 960), H8 = Number(params2.get("h") || 540);
     const cv = document.getElementById("screen");
     cv.width = W11;
@@ -94256,9 +94960,9 @@ Water-droplet money from fish and your tank.`;
   // src/dev/host.js
   var host_exports = {};
   __export(host_exports, {
-    run: () => run11
+    run: () => run12
   });
-  function run11() {
+  function run12() {
     const cv = document.getElementById("screen");
     const S15 = host.lowPower ? 1 : 2;
     const g = ctxOf(cv);
@@ -94469,9 +95173,9 @@ Water-droplet money from fish and your tank.`;
   // src/dev/icongallery.js
   var icongallery_exports = {};
   __export(icongallery_exports, {
-    run: () => run12
+    run: () => run13
   });
-  async function run12(params2) {
+  async function run13(params2) {
     const cv = document.getElementById("screen");
     const W11 = 960, H8 = 540;
     cv.width = W11 * 2;
@@ -94581,9 +95285,9 @@ Water-droplet money from fish and your tank.`;
   // src/dev/icons3d.js
   var icons3d_exports = {};
   __export(icons3d_exports, {
-    run: () => run13
+    run: () => run14
   });
-  function run13(params2) {
+  function run14(params2) {
     const cv = document.getElementById("screen");
     const W11 = 960, H8 = 540;
     cv.width = W11 * 2;
@@ -94990,17 +95694,14 @@ Water-droplet money from fish and your tank.`;
           const yy = Math.round(y + (1 - kk) * 18);
           const R8 = Math.round(14 * Math.min(1.5, k));
           this.panelRect = { x, y: yy, w, h };
-          pixelShadow(ctx3, x, yy, w, h, 2, 4, { n: 3, alpha: 0.5, color: "#041c40" });
+          pixelShadow(ctx3, x, yy, w, h, 2, 4, { r: R8, alpha: 0.5, color: "#041c40" });
           drawAeroSurface(ctx3, x, yy, w, h, { tone: DLG_TONE, a: [0.96, 0.97], r: R8, gloss: 0.32, glossH: Math.round(h * 0.34), rim: 1, glow: 0.4, streak: true, seed: 3 });
           for (let i = 0; i < 9; i++) {
             const ph = (t * 0.12 + i * 0.37) % 1;
             const bx = Math.round(x + 30 + i * 97 % (w - 60)), by = Math.round(yy + h - 6 - ph * (h - 12));
             const s2 = 1 + i % 2;
             ctx3.globalAlpha = a0 * (o.alpha ?? 1) * (ph < 0.15 || ph > 0.85 ? 0.25 : 0.5);
-            ctx3.fillStyle = "#bff4ff";
-            ctx3.fillRect(bx, by, s2 + 1, s2 + 1);
-            ctx3.fillStyle = "#ffffff";
-            ctx3.fillRect(bx, by, 1, 1);
+            pixelBubble2(ctx3, bx + 1, by + 1, s2 + 0.5, { glass: true, iris: false });
           }
           ctx3.globalAlpha = a0 * (o.alpha ?? 1) * clamp012(this.t * 6);
           const pcx = Math.round(x + pr + 14), pcy = Math.round(yy + h / 2);
@@ -95023,7 +95724,7 @@ Water-droplet money from fish and your tank.`;
             const th = Math.round(nfs * 1.15);
             const nw = Math.ceil(alagardWidth(this.name.toUpperCase(), nfs)) + 22;
             const ny = yy - Math.round(th * 0.55);
-            pixelShadow(ctx3, tx - 4, ny, nw, th, 1, 2, { n: 2, alpha: 0.45 });
+            pixelShadow(ctx3, tx - 4, ny, nw, th, 1, 2, { r: "pill", alpha: 0.45 });
             drawAeroSurface(ctx3, tx - 4, ny, nw, th, { top: "#c8ffb0", mid: "#3fd06a", bot: "#1e9a48", edge: "#0a4a1e", r: "pill", gloss: 0.5, glossH: Math.round(th * 0.4), rim: 1, glow: 0.3 });
             drawAlagard(ctx3, this.name.toUpperCase(), tx + 7, ny + Math.round((th - nfs * 1.05) / 2), { size: nfs, color: "#ffffff", shadow: "#0c5a2a" });
           }
@@ -95121,7 +95822,7 @@ Water-droplet money from fish and your tank.`;
             const tipX = side === "left" ? Math.min(P7.px - 2, ex + gap) : Math.max(P7.px + 2, ex - gap);
             pixelTail(ctx3, side, ty - tl, ty + tl, ex, tipX, clamp(P7.py, ty - tl * 2, ty + tl * 2), fillC, inkC);
           }
-          pixelShadow?.(ctx3, bx, by, tw, th, 2, 2, { n: 2, alpha: 0.3 });
+          pixelShadow?.(ctx3, bx, by, tw, th, 2, 2, { r: Math.round(10 * Math.min(1.5, k)), alpha: 0.3 });
           drawAeroSurface?.(ctx3, bx, by, tw, th, { tone: "frost", edge: inkC, r: Math.round(10 * Math.min(1.5, k)), gloss: 0.4, glossH: Math.round(th * 0.36), rim: 0.9, glow: 0.4 });
           ctx3.fillStyle = fillC;
           if (side === "above" || side === "below") {
@@ -95181,10 +95882,10 @@ Water-droplet money from fish and your tank.`;
             ctx3.globalAlpha *= clamp012(kk * 1.4) * (other ? Math.max(0, 1 - this.pickT * 4) : 1);
             if (pk5 > 1.03) ctx3.translate(0, -1);
             const look = picked ? { top: "#e4ffc8", mid: "#6ee04a", bot: "#2fa82a", edge: "#0e4a12", text: "#ffffff", shadow: "#0e4a12", glow: "#eaffb4", a: [1, 1] } : hov ? { top: "#ffffff", mid: "#a8f4ff", bot: "#3ec4ec", edge: "#0a3e74", text: "#0e3a66", shadow: "#ffffff", glow: "#ffffff", a: [1, 1] } : { top: "#f4feff", mid: "#c8f2ff", bot: "#6fd0f0", edge: "#1d5a8a", text: "#0e3a66", shadow: "#ffffff", glow: "#ffffff", a: [1, 1] };
-            pixelShadow(ctx3, x, yy, w, ph, 1, 3, { n: 2, alpha: 0.4, color: "#041e46" });
+            pixelShadow(ctx3, x, yy, w, ph, 1, 3, { r: "pill", alpha: 0.4, color: "#041e46" });
             drawAeroSurface(ctx3, x, yy, w, ph, { tone: look, r: "pill", gloss: 0.55, glossH: Math.round(ph * 0.38), rim: 1, glow: 0.4 });
             const br = Math.round(ph / 2 - 3), bcx = x + br + 4, bcy = Math.round(yy + ph / 2);
-            drawAeroSurface(ctx3, bcx - br, bcy - br, br * 2, br * 2, { top: "#9ff8ff", mid: "#3aa8e8", bot: "#1a6ac0", edge: "#06264e", r: 4, gloss: 0.4, glossH: br, rim: 1, glow: 0.2 });
+            pixelBubble2(ctx3, bcx, bcy, br, { tone: "aqua" });
             const nfs = fs >= 24 ? 20 : 16;
             drawAlagard(ctx3, String(i + 1), bcx, bcy - Math.round(nfs * 0.55), { size: nfs, align: "center", color: "#ffffff", shadow: "#0a4a8a" });
             drawAlagard(ctx3, c.text, bcx + br + Math.round(6 * k), yy + Math.round(ph / 2) - Math.round(fs * 0.55), { size: fs, color: "#0e3a66", shadow: "rgba(255,255,255,0.8)" });
@@ -95201,7 +95902,18 @@ Water-droplet money from fish and your tank.`;
   var intro3d_exports = {};
   __export(intro3d_exports, {
     INTRO_T: () => INTRO_T,
-    Intro3D: () => Intro3D
+    ISLE: () => ISLE,
+    Intro3D: () => Intro3D,
+    LIGHT: () => LIGHT2,
+    SUN: () => SUN,
+    SUN_COL: () => SUN_COL,
+    bobberModel: () => bobberModel,
+    cityModel: () => cityModel,
+    cloudModel: () => cloudModel2,
+    globeModel: () => globeModel2,
+    islandModel: () => islandModel2,
+    rotorModel: () => rotorModel,
+    turbineModel: () => turbineModel
   });
   function norm33(v) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1;
@@ -96177,8 +96889,8 @@ Water-droplet money from fish and your tank.`;
           const d = this.dlg;
           const moving = t > T3.swoop + 0.2 && t < T3.boat - 0.2 || t > T3.plunge + 0.35 && t < T3.under + 0.4 || t > T3.logo + 0.4 && t < T3.logo + 1.2;
           if (this.holding && d.line) {
-            const pose2 = d.pose || "talk";
-            const anim = pose2 === "wave" ? "wave" : pose2 === "cheer" ? "clap" : pose2 === "think" ? "think" : pose2 === "point" ? "point" : "idle";
+            const pose3 = d.pose || "talk";
+            const anim = pose3 === "wave" ? "wave" : pose3 === "cheer" ? "clap" : pose3 === "think" ? "think" : pose3 === "point" ? "point" : "idle";
             return { anim, mood: d.mood, talk: d.talk, ride: 1 };
           }
           if (moving) return { anim: "swim", mood: "happy", talk: 0, ride: 0, swim: true };
@@ -96523,18 +97235,18 @@ Water-droplet money from fish and your tank.`;
               const k = 3.2 * s;
               const cell = this.atlasCell(120 * s, 100 * s);
               if (cell) {
-                let pose2 = "idle", pt = w;
+                let pose3 = "idle", pt = w;
                 if (t > T3.cast && t < T3.cast + 0.9) {
-                  pose2 = "cast";
+                  pose3 = "cast";
                   pt = t - T3.cast;
-                } else if (t > T3.cast + 0.9 && t < T3.strike) pose2 = "idle";
-                else if (t > T3.strike && t < T3.breach) pose2 = "reel";
-                else if (t > T3.logo) pose2 = "cheer";
-                else if (t >= T3.boat && this.holding === "boat") pose2 = "wave";
+                } else if (t > T3.cast + 0.9 && t < T3.strike) pose3 = "idle";
+                else if (t > T3.strike && t < T3.breach) pose3 = "reel";
+                else if (t > T3.logo) pose3 = "cheer";
+                else if (t >= T3.boat && this.holding === "boat") pose3 = "wave";
                 const cx = cell.x + cell.w * 0.42, fy = cell.y + cell.h - 6 * s;
                 let A2 = null;
                 try {
-                  A2 = drawCharacter(this.atlasG, cx, fy, { pose: pose2, t: pt, facing: 1, scale: s, look: this.look, shadow: false });
+                  A2 = drawCharacter(this.atlasG, cx, fy, { pose: pose3, t: pt, facing: 1, scale: s, look: this.look, shadow: false });
                 } catch (e) {
                   A2 = null;
                 }
@@ -96790,9 +97502,9 @@ Water-droplet money from fish and your tank.`;
   // src/dev/intro.js
   var intro_exports = {};
   __export(intro_exports, {
-    run: () => run14
+    run: () => run15
   });
-  async function run14(params2) {
+  async function run15(params2) {
     const W11 = Number(params2.get("w") || 960), H8 = Number(params2.get("h") || 540);
     const cv = document.getElementById("screen");
     cv.width = W11;
@@ -98162,9 +98874,9 @@ void main() {
   var keyart_exports = {};
   __export(keyart_exports, {
     logoSprite: () => logoSprite,
-    run: () => run15
+    run: () => run16
   });
-  function run15(params2) {
+  function run16(params2) {
     setLowpolySync(true);
     if (params2.get("preset") === "fishtest") {
       fishTest(params2);
@@ -98604,7 +99316,7 @@ void main() {
   function wordSprite(text, o) {
     const P7 = TITLE_PALS[o.pal] || o.pal;
     let model;
-    if (o.clean !== false && GLYPHS4[text]) model = glyphModel(GLYPHS4[text], o.px, o.depth, P7);
+    if (o.clean !== false && GLYPHS5[text]) model = glyphModel(GLYPHS5[text], o.px, o.depth, P7);
     else {
       const T5 = buildText3D(text, { size: o.fsize ?? 16, px: o.px, depth: o.depth, outline: o.outline, palette: P7 });
       if (!T5) return null;
@@ -98708,7 +99420,7 @@ void main() {
     }
     window.__ka = { ready: true, capture: (k = 1) => capture(cv, k) };
   }
-  var PRESETS, TITLE_PALS, GLYPHS4;
+  var PRESETS, TITLE_PALS, GLYPHS5;
   var init_keyart = __esm({
     "src/dev/keyart.js"() {
       init_canvas();
@@ -98893,7 +99605,7 @@ void main() {
         leaf: { face: ["#f8ffe0", "#b4f46a", "#4cc62e"], bevelL: "#ffffff", bevelD: "#2c9c22", side: "#1d7a1a", back: "#0f4a10", outline: "#ffffff" },
         blue: { face: ["#e0f8ff", "#5cc8ff", "#1a7ef0"], bevelL: "#ffffff", bevelD: "#1060cc", side: "#0a48a8", back: "#062a6e", outline: "#ffffff" }
       };
-      GLYPHS4 = {
+      GLYPHS5 = {
         T: [".######.", "##.##.##", "#..##..#", "...##...", "...##...", "...##...", "...##...", "...##...", "...##...", "..####..", "...##..."],
         I: ["####", ".##.", ".##.", ".##.", ".##.", ".##.", ".##.", ".##.", ".##.", "####", ".##."]
       };
@@ -98903,9 +99615,9 @@ void main() {
   // src/dev/lab.js
   var lab_exports2 = {};
   __export(lab_exports2, {
-    run: () => run16
+    run: () => run17
   });
-  function run16(params2) {
+  function run17(params2) {
     const W11 = 960, H8 = 540;
     const cv = document.getElementById("screen");
     cv.width = W11;
@@ -99460,9 +100172,9 @@ void main() {
   // src/dev/labart.js
   var labart_exports = {};
   __export(labart_exports, {
-    run: () => run17
+    run: () => run18
   });
-  function run17() {
+  function run18() {
     const W11 = 960, H8 = 540;
     const cv = document.getElementById("screen");
     cv.width = W11;
@@ -99802,6 +100514,9 @@ void main() {
           this.turns = 0;
           this.stun = 0;
           this.da = 0;
+          this.px = x;
+          this.py = y;
+          this.prevH = null;
         }
         get active() {
           return this.power > 0.12;
@@ -99840,6 +100555,31 @@ void main() {
             if (Math.abs(da) > 2.7) da = 0;
           }
           this.prevA = r > MIN_R ? a : null;
+          const mvx = x - this.px, mvy = y - this.py, ml = Math.hypot(mvx, mvy);
+          this.px = x;
+          this.py = y;
+          let dh = 0, rH = 0;
+          if (ml > 0.75) {
+            const hd = Math.atan2(mvy, mvx);
+            if (this.prevH !== null) {
+              dh = hd - this.prevH;
+              if (dh > Math.PI) dh -= TAU;
+              if (dh < -Math.PI) dh += TAU;
+              if (Math.abs(dh) > 2.5) dh = 0;
+            }
+            this.prevH = hd;
+            if (Math.abs(dh) > 0.02) rH = Math.min(120, ml / Math.abs(dh));
+            this.stillT = 0;
+          } else if (ml < 0.2) {
+            this.prevH = null;
+            this.stillT = (this.stillT || 0) + dt;
+            if (this.stillT > 0.12) this.moveT = 0;
+          }
+          this.moveT = (this.moveT || 0) + dt;
+          if (this.moveT < WINDOW) {
+            if (dh && (!da || Math.sign(dh) === Math.sign(da)) && Math.abs(dh) * 0.85 > Math.abs(da)) da = dh * 0.85;
+            if (rH > this.radius) this.radius = damp(this.radius, rH, 8, dt);
+          }
           this.da = da;
           this.omega = damp(this.omega, da / dt, 7, dt);
           this.spin += da;
@@ -100082,12 +100822,12 @@ void main() {
       const R8 = renderAt(m, mk, s);
       const ids = R8.r.ids, d = R8.img.data;
       const isGlass = (i2) => ids[i2] === glassIds[0] || ids[i2] === glassIds[1];
-      const lum2 = (i2) => d[i2 * 4] * 0.3 + d[i2 * 4 + 1] * 0.59 + d[i2 * 4 + 2] * 0.11;
+      const lum3 = (i2) => d[i2 * 4] * 0.3 + d[i2 * 4 + 1] * 0.59 + d[i2 * 4 + 2] * 0.11;
       const W11 = R8.W;
       const alpha = (i2) => {
         if (!isGlass(i2)) return 255;
         const edge = !ids[i2 - 1] || !ids[i2 + 1] || !ids[i2 - W11] || !ids[i2 + W11] || !isGlass(i2 - 1) || !isGlass(i2 + 1) || !isGlass(i2 - W11) || !isGlass(i2 + W11);
-        const l = lum2(i2);
+        const l = lum3(i2);
         return l > 240 ? 210 : edge ? 130 : l > 215 ? 70 : 40;
       };
       return { c: toCanvasFrom(R8.img, R8.W, R8.H, null, alpha), project: R8.r.project, W: R8.W, H: R8.H };
@@ -100360,17 +101100,14 @@ void main() {
     const ready3 = B2.charges > 0;
     ctx3.globalAlpha = ready3 ? 1 : 0.65;
     const ink = PAL2.ink;
-    ctx3.fillStyle = ink;
-    ctx3.fillRect(kx, ky, kw, kh + 3 * u - down);
+    const kr = 4 * u;
+    pixelRoundFill(ctx3, kx, ky, kw, kh + 3 * u - down, kr, ink);
     const top = beat ? "#fffbd0" : "#f0f8ff", mid = beat ? "#ffe46a" : "#c2d6e6", side = beat ? "#c86a06" : "#5a7490";
-    ctx3.fillStyle = side;
-    ctx3.fillRect(kx + u, ky + kh - 2 * u, kw - 2 * u, 3 * u - down);
-    ctx3.fillStyle = mid;
-    ctx3.fillRect(kx + u, ky + u, kw - 2 * u, kh - 3 * u);
-    ctx3.fillStyle = top;
-    ctx3.fillRect(kx + 2 * u, ky + u, kw - 4 * u, Math.round((kh - 3 * u) * 0.5));
+    pixelRoundFill(ctx3, kx + u, ky + u, kw - 2 * u, kh + u - down, kr - u, side);
+    pixelRoundFill(ctx3, kx + u, ky + u, kw - 2 * u, kh - 3 * u, kr - u, mid);
+    pixelRoundFill(ctx3, kx + 2 * u, ky + u, kw - 4 * u, Math.round((kh - 3 * u) * 0.5), kr - 2 * u, top);
     ctx3.fillStyle = "#ffffff";
-    ctx3.fillRect(kx + u, ky + u, kw - 2 * u, u);
+    ctx3.fillRect(kx + kr, ky + u, kw - 2 * kr, u);
     drawText(ctx3, "SPACE", kx + kw / 2, ky + Math.round((kh - 2 * u - 5 * u) / 2) + u, { font: "small", align: "center", scale: u, color: beat ? "#3a1e06" : "#1a3048" });
     ctx3.globalAlpha = 1;
   }
@@ -100384,6 +101121,7 @@ void main() {
       init_font();
       init_cinematics();
       init_pixui();
+      init_aero();
       NX2 = 40;
       NY2 = 56;
       NZ2 = 46;
@@ -100789,17 +101527,25 @@ void main() {
     return art(`console|${L4.w}|${L4.h}|${L4.u}|${L4.panel.w}|${L4.panel.h}`, () => {
       const P7 = L4.panel, u = L4.u, S15 = L4.S;
       const w = P7.w, h = P7.h, c = makeCanvas(w, h), g = ctxOf(c);
-      const ink = PAL2.ink, st = 3;
+      const ink = PAL2.ink;
       const R8 = (x, y, ww, hh, col) => {
         g.fillStyle = col;
         g.fillRect(x, y, ww, hh);
       };
-      for (let i = 0; i <= st; i++) R8((st - i) * u, i * u, w - 2 * (st - i) * u, h - 2 * i * u, ink);
+      const RC = Math.min(6, Math.floor(h / u / 2)), CO2 = cornerInsets(RC), CI = cornerInsets(RC - 1);
+      const rows = Math.ceil(h / u);
+      for (let j = 0; j < rows; j++) {
+        const q = Math.min(j, rows - 1 - j), k = q < RC ? CO2[q] * u : 0;
+        R8(k, j * u, w - 2 * k, u, ink);
+      }
       const ix = u, iy = u, iw = w - 2 * u, ih = h - 2 * u;
+      const cutAt = (yy) => {
+        const r = Math.round(Math.min((yy - iy) / u, (iy + ih - u - yy) / u));
+        return r < RC - 1 && r >= 0 ? CI[r] * u : 0;
+      };
       const inside = (x02, y02, ww, hh, col) => {
         for (let yy = y02; yy < y02 + hh; yy += u) {
-          const r = Math.min((yy - iy) / u, (iy + ih - u - yy) / u);
-          const cut = r < st - 1 ? (st - 1 - r) * u : 0;
+          const cut = cutAt(yy);
           const a = Math.max(x02, ix + cut), b = Math.min(x02 + ww, ix + iw - cut);
           if (b > a) R8(a, yy, b - a, u, col);
         }
@@ -100808,9 +101554,8 @@ void main() {
       inside(ix, iy + Math.round(ih * 0.3), iw, Math.round(ih * 0.45), "#5c7088");
       inside(ix, iy + Math.round(ih * 0.75), iw, ih - Math.round(ih * 0.75), "#4a5c72");
       for (let yy = iy; yy < iy + ih; yy += u) {
-        const r = Math.min((yy - iy) / u, (iy + ih - u - yy) / u);
-        const cut = r < st - 1 ? (st - 1 - r) * u : 0;
-        R8(ix + cut, yy, u, u, yy < iy + ih / 2 ? "#c8d8e6" : "#8aa4bc");
+        const cut = cutAt(yy), up = yy < iy + ih / 2, nb = cutAt(up ? yy - u : yy + u), run38 = Math.max(u, nb - cut);
+        R8(ix + cut, yy, up ? run38 : u, u, up ? "#c8d8e6" : "#8aa4bc");
         R8(ix + iw - cut - u, yy, u, u, yy < iy + ih / 2 ? "#4a5c72" : "#2e3c4e");
       }
       inside(ix, iy, iw, u, "#c8d8e6");
@@ -100881,6 +101626,7 @@ void main() {
       init_math();
       init_canvas();
       init_pixui();
+      init_aero();
       hex4 = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
       mix2 = (a, b, t) => [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
       css2 = (c, a = 1) => a >= 1 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -101051,6 +101797,16 @@ void main() {
     ctx3.fillStyle = "rgba(255,255,255,0.32)";
     for (let i = 0; i < 6; i++) ctx3.fillRect(x0 + (6 + i * 2) * u, y0 + (6 - i) * u, 2 * u, u);
     for (let i = 0; i < 4; i++) ctx3.fillRect(x0 + (13 + i * 2) * u, y0 + (6 - i) * u, 2 * u, u);
+    const CI = cornerInsets(3);
+    ctx3.fillStyle = INK7;
+    for (let j = 0; j < 3; j++) {
+      const k = CI[j] * u;
+      if (!k) continue;
+      for (const yy of [y0 + j * u, y0 + L4.h - (j + 1) * u]) {
+        ctx3.fillRect(x0, yy, k, u);
+        ctx3.fillRect(x0 + L4.w - k, yy, k, u);
+      }
+    }
   }
   function warmMeter(F3) {
     const L4 = meterLayout(F3), key = L4.w + "|" + L4.h;
@@ -101099,7 +101855,7 @@ void main() {
     ctx3.drawImage(wf, offF * u, 0, w, wf.height, x0, y0 + G.wTop * u, w, wf.height);
     const surfAt = (cx) => G.surf[(clamp(cx, 0, W11 - 1) + offF) % (W11 + P7)];
     if (!shield && (B2.inZone || beat)) {
-      const a = beat ? 0.7 + 0.3 * (Math.floor(t * 12) % 2) : clamp012(0.45 + 0.25 * Math.sin(t * 3) + B2.steady * 0.3);
+      const a = beat ? 0.7 + 0.3 * (Math.floor(t * 12) % 2) : clamp012(0.45 + 0.25 * Math.sin(t * 3) + B2.steady * 0.3 + (B2.zoneFlash || 0) * 0.5);
       ctx3.globalAlpha = a;
       ctx3.drawImage(glowArt(L4, zq(zoneW), Math.floor(t * 5) % 2), x0, y0, w, L4.h);
       ctx3.globalAlpha = 1;
@@ -101384,7 +102140,7 @@ void main() {
   }
   function drawMarker(ctx3, F3, B2, L4, t, surfAt) {
     const S15 = L4.S, u = L4.u, y0 = Math.round(L4.cy - L4.h / 2);
-    const m = B2.marker;
+    const m = B2.mShow ?? B2.marker;
     const x = Math.round(mx(L4, m));
     const inZ = B2.inZone && !B2.boss?.shielded && !B2.shielded;
     const red = B2.redFlash > 0.3 && Math.floor(t * 16) % 2;
@@ -101454,6 +102210,18 @@ void main() {
         ctx3.fillRect(x + dx, y0 + dy, ds, ds * 2);
         ctx3.fillStyle = "#ffffff";
         ctx3.fillRect(x + dx, y0 + dy, 1, ds);
+      }
+      ctx3.globalAlpha = 1;
+    }
+    if (!B2.beat && !B2.stunned && B2.mode !== "hookset" && Math.abs(mv2) > 0.1) {
+      const dir = mv2 > 0 ? 1 : -1, toward = m * dir < 0 || Math.abs(m) < B2.zoneW * 0.5;
+      const n2 = Math.min(3, 1 + Math.floor((Math.abs(mv2) - 0.1) / 0.35));
+      const cs = Math.max(2, Math.round(3 * S15)), lead = Math.round(iw * 0.5 + 6 * S15), gap = cs + Math.round(3 * S15);
+      const cyc = Math.floor(t * 8) % 3;
+      for (let i = 0; i < n2; i++) {
+        const cx = x + dir * (lead + i * gap), cy = Math.round(L4.cy + u);
+        ctx3.globalAlpha = i === cyc % n2 ? 1 : 0.55;
+        pxCaret(ctx3, cx, cy, cs, dir > 0 ? "right" : "left", toward ? "#8ff6ff" : "#ff9a7a");
       }
       ctx3.globalAlpha = 1;
     }
@@ -101543,6 +102311,7 @@ void main() {
       init_fishicon();
       init_cinematics();
       init_pixui();
+      init_aero();
       init_nukebtn();
       init_oceanstrip();
       init_canvas();
@@ -101616,13 +102385,11 @@ void main() {
     pxCaret(ctx3, cx + jx, y + h + 7 * u, 6 * u, "down", "#ffc81e");
     word3D(ctx3, "!", cx + jx, cy - Math.round(7 * S15), { t, scale: 2.1 * S15 * pop, pal: "sun", wobble: 1.5, depth: 6 });
     const n2 = 8, bw = w - 14 * u, sw = Math.floor(bw / n2), bx = Math.round(cx - sw * n2 / 2) + jx, by = y + h - 12 * u, bh = 4 * u;
-    ctx3.fillStyle = PAL2.ink;
-    ctx3.fillRect(bx - u, by - u, sw * n2 + u, bh + 2 * u);
+    pixelRoundFill(ctx3, bx - u, by - u, sw * n2 + u, bh + 2 * u, "pill", PAL2.ink);
     const lit2 = Math.ceil(k * n2);
     for (let i = 0; i < n2; i++) {
       const on = i < lit2;
-      ctx3.fillStyle = !on ? "#0e3558" : k < 0.35 ? Math.floor(t * 10) % 2 ? "#ffffff" : "#ff5a4a" : "#ffd23a";
-      ctx3.fillRect(bx + i * sw, by, sw - u, bh);
+      pixelRoundFill(ctx3, bx + i * sw, by, sw - u, bh, "pill", !on ? "#0e3558" : k < 0.35 ? Math.floor(t * 10) % 2 ? "#ffffff" : "#ff5a4a" : "#ffd23a");
     }
     const down = Math.floor(t * 5) % 2 === 0;
     drawIcon3d(ctx3, down ? "mouse_lit" : "mouse", cx + w / 2 + Math.round(26 * S15), cy - Math.round(12 * S15) + (down ? 2 : 0), Math.round(34 * S15), Math.sin(t * 3) * 0.4);
@@ -101691,12 +102458,10 @@ void main() {
     const tab = 8 * u, pad = 6 * u;
     const w = tab + pad * 2 + Math.max(nw, rw + 6 * u + n2 * dgap), h = 34 * u;
     pxFrame(ctx3, x, y, w, h, { u, step: 2, fill: PAL2.navy, rim: PAL2.rim });
-    ctx3.fillStyle = rar.dark || "#5d6b78";
-    ctx3.fillRect(x + 2 * u, y + 3 * u, tab, h - 6 * u);
-    ctx3.fillStyle = rar.color;
-    ctx3.fillRect(x + 2 * u, y + 3 * u, tab - 2 * u, h - 6 * u);
+    pixelRoundFill(ctx3, x + 2 * u, y + 3 * u, tab, h - 6 * u, 3 * u, rar.dark || "#5d6b78");
+    pixelRoundFill(ctx3, x + 2 * u, y + 3 * u, tab - 2 * u, h - 6 * u, 3 * u, rar.color);
     ctx3.fillStyle = "#ffffff";
-    ctx3.fillRect(x + 2 * u, y + 3 * u, u, h - 6 * u);
+    ctx3.fillRect(x + 3 * u, y + 6 * u, u, h - 12 * u);
     const tx = x + 2 * u + tab + pad;
     drawText(ctx3, name, tx, y + 5 * u, { scale: 2 * u, color: "#ffffff", shadow: PAL2.ink });
     drawText(ctx3, rl, tx, y + 23 * u, { font: "small", scale: u, color: rar.color, shadow: PAL2.ink });
@@ -101752,6 +102517,7 @@ void main() {
       init_fishicon();
       init_bigicons();
       init_pixui();
+      init_aero();
       INK8 = "#0c3a52";
       iconsReady = false;
       ARROW_RAMPS = {
@@ -101919,14 +102685,14 @@ void main() {
     const p = it2.pal || palOf2(it2.color);
     return { lime: "lime", red: "red", sun: "gold", violet: "purple" }[p] || "cyan";
   }
-  function drawPortrait(ctx3, F3, fish, k, pose2, t) {
+  function drawPortrait(ctx3, F3, fish, k, pose3, t) {
     const W11 = F3.W, H8 = F3.H;
     const cx = W11 / 2, by = H8 * 0.86;
     const a = ease.outBack(clamp012(k));
     ctx3.save();
     ctx3.globalAlpha = clamp012(k * 2);
     ctx3.translate(cx, by + (1 - a) * 80);
-    drawAngler(ctx3, F3, 0, 0, { pose: pose2, t, scale: 2, fish: { compiled: fish.c, variant: fish.rec?.variant } });
+    drawAngler(ctx3, F3, 0, 0, { pose: pose3, t, scale: 2, fish: { compiled: fish.c, variant: fish.rec?.variant } });
     ctx3.restore();
   }
   var GLOSS3, RARITY_GLOSS, glossCache, VIOLET3D, RED3D, DUR, Titles, SeedRng, Finale, TAUNTS, EscapeCine, Outro;
@@ -101945,6 +102711,7 @@ void main() {
       init_hud();
       init_pixui();
       init_aero();
+      init_fishrig();
       GLOSS3 = {
         aqua: { stops: ["#ffffff", "#c8f8ff", "#59c3ff", "#1e8fe0", "#0d6fb8"], outline: "#0c3a52", glow: "#bff8ff" },
         lime: { stops: ["#ffffff", "#ecffc0", "#a6ec5a", "#4fbe2a", "#2a8a1a"], outline: "#0c3a52", glow: "#e2ffb0" },
@@ -102320,20 +103087,30 @@ void main() {
               break;
             }
             case "catch":
-              if (this.st > (this.compact ? 0.15 : 0.45)) this.go("igotit");
+              if (this.st > (this.compact ? 0.15 : 0.45) || this.skip()) this.go("igotit");
               break;
             case "igotit":
               if (this.hasBoat) {
                 const [hx3, hy] = this.hands();
                 F3.focusCam(hx3, hy - 36, 2.4, 3);
               }
-              if (this.st > (this.compact ? 0.05 : F3.bossWin ? 5.2 : 2.4)) return "caught";
+              if (this.st > (this.compact ? 0.05 : F3.bossWin ? 5.2 : 1.7) || this.st > 0.3 && !F3.bossWin && this.skip()) return "caught";
               break;
             default:
               break;
           }
           if (this.portraitOn) this.portrait = Math.min(1, this.portrait + rdt * 3);
           return "ok";
+        }
+        // [feel35] a click or Space hurries the landing on to the card (not Enter: the card would take it as Keep)
+        skip() {
+          const inp = this.F.input;
+          if (!inp || this.F.game?.ui?.blocking) return false;
+          if (inp.pressed || inp.keyPressed?.(" ")) {
+            inp.consume?.();
+            return true;
+          }
+          return false;
         }
         // [catch fx] no light rays / spotlight glow around the catch: the fish, splash and particles carry the moment
         drawWorld() {
@@ -102483,6 +103260,31 @@ void main() {
           this.blocksHook = true;
           this.portrait = hasBoat ? 0 : 1;
           this.released = false;
+          this.rel0 = F3.game.state?.stats?.released ?? 0;
+          this.toss = null;
+          this.wasOpen = false;
+        }
+        // [feel35] the card closed: a released fish is tossed back in an arc and plops into the sea; a kept one sparkles
+        // off to the tank. Both are quick (the hook comes back right after).
+        afterCard() {
+          const F3 = this.F, g = F3.game, f = this.fish, b = F3.boat;
+          if (!this.hasBoat || !b || !f) return;
+          const h = b.anchorsWorld?.hands || null;
+          const hx3 = h ? h[0] : b.x, hy = h ? h[1] : (F3.world.surfaceY ?? b.y) - 26;
+          const rel = (g.state?.stats?.released ?? 0) > this.rel0;
+          if (rel) {
+            const side = b.facing || 1;
+            const s = F3.world.surfaceY ?? hy + 30;
+            this.toss = { t: 0, dur: 0.55, x0: hx3, y0: hy, x1: hx3 + side * (48 + (F3.fishLen?.(f) || 30) * 0.5), y1: s + 2, side, plopped: false };
+            b.holdFish = null;
+            F3.setPose("cast", 0.6);
+            F3.sfx("net_swish", { vol: 0.5, pitch: 1.2 });
+          } else {
+            F3.particles.pixelBurst?.("sparkle", hx3, hy - 4, 10, { ramp: "aqua", speed: [40, 110] });
+            F3.particles.hearts?.(hx3, hy - 8, 3, { speed: [30, 80] });
+            F3.sfx("bubble", { vol: 0.5, pitch: 1.3 });
+            F3.sfx("magic", { vol: 0.35, pitch: 1.4 });
+          }
         }
         update(dt, rdt) {
           const F3 = this.F, g = F3.game;
@@ -102490,11 +103292,32 @@ void main() {
           const open = !!g.ui?.isOpen?.("reveal");
           if (open && !this.released) {
             this.released = true;
+            for (const it2 of F3.titles.list) if (it2.kind === "igotit") it2.dur = Math.min(it2.dur, it2.t + 0.25);
             F3.cam?.release?.(3);
             F3.cam?.setLetterbox?.(false);
           }
+          if (open) this.wasOpen = true;
+          else if (this.wasOpen && !this.afterDone) {
+            this.afterDone = true;
+            try {
+              this.afterCard();
+            } catch (e) {
+              console.error(e);
+            }
+          }
+          const T5 = this.toss;
+          if (T5) {
+            T5.t += rdt;
+            if (!T5.plopped && T5.t >= T5.dur) {
+              T5.plopped = true;
+              F3.ffx?.plop(T5.x1, 0.9);
+              F3.sfx("splash_small", { vol: 0.55, pitch: 1.1 });
+              F3.game.water?.disturb?.(T5.x1, T5.y1, 0.6, 8);
+            }
+            if (T5.t < T5.dur + 0.05) return "ok";
+          }
           if (this.t > 0.6) this.portrait = Math.max(0, this.portrait - rdt * 3);
-          if (F3.boat && this.hasBoat && !F3.poseHold) F3.setPose("hold");
+          if (F3.boat && this.hasBoat && !F3.poseHold && !T5) F3.setPose("hold");
           if (this.t > 0.9 && !open || this.t > 60) {
             F3.cam?.release?.(3);
             F3.cam?.setLetterbox?.(false);
@@ -102508,7 +103331,16 @@ void main() {
           }
           return "ok";
         }
-        drawWorld() {
+        drawWorld(ctx3) {
+          const T5 = this.toss, f = this.fish;
+          if (!T5 || T5.plopped || !f?.c) return;
+          const u = clamp012(T5.t / T5.dur);
+          const x = lerp(T5.x0, T5.x1, u), y = lerp(T5.y0, T5.y1, u) - Math.sin(u * Math.PI) * 26;
+          try {
+            const st = f.rigState({});
+            drawFishRig(ctx3, f.c, { ...st, x, y, facing: T5.side, angle: (u - 0.35) * 1.6 * T5.side, squash: 0, scale: st.scale });
+          } catch (e) {
+          }
         }
         drawHud(ctx3) {
           if (this.portrait > 0.01 && this.fish) drawPortrait(ctx3, this.F, this.fish, this.portrait, "hold", this.t);
@@ -107267,6 +108099,28 @@ void main() {
           for (let i = 0; i < Math.round(14 * p); i++) this.spawn(BUBBLE2, x + (Math.random() - 0.5) * 20, y + 4 + Math.random() * 16, (Math.random() - 0.5) * 20, -(20 + Math.random() * 30), 1.2, Math.random() < 0.4 ? 2 : 1, C_FOAM);
           this.kick(x, 120 + 60 * p, 14 + 4 * p);
         }
+        // [feel35] The lure plopping in (a cast, or the dangling lure dipped in): a small crown, a few beads, ripple lines
+        // running out along the surface, a puff of bubbles under it. power ~0.3 (a dip) .. 1 (a long cast).
+        plop(x, power = 0.6) {
+          const lv = this.levelAt(x);
+          if (lv === null) return;
+          const p = clamp(power, 0.2, 1.2);
+          this.crown(x, lv, 0.3 + p * 0.45);
+          const nd = Math.round(4 + 7 * p);
+          for (let i = 0; i < nd; i++) {
+            const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6, sp = (50 + Math.random() * 70) * (0.6 + p * 0.5);
+            this.spawn(DROP, x + (Math.random() - 0.5) * 3, lv - 1, Math.cos(a) * sp, Math.sin(a) * sp, 1, 1, Math.random() < 0.5 ? C_WHITE : C_PALE);
+          }
+          for (let i = 0; i < 2; i++) this.spawn(FOAM, x + (Math.random() - 0.5) * 5, lv, (Math.random() - 0.5) * 16, 0, 0.8 + Math.random() * 0.5, 2, C_WHITE);
+          this.ripple(x, lv, 0.35 + p * 0.4);
+          if (p > 0.6) this.ripple(x, lv, p * 0.35, 0.22);
+          for (let i = 0; i < Math.round(3 + 4 * p); i++) this.spawn(BUBBLE2, x + (Math.random() - 0.5) * 4, lv + 3 + Math.random() * 6, (Math.random() - 0.5) * 10, -(10 + Math.random() * 18), 0.7 + Math.random() * 0.4, Math.random() < 0.3 ? 2 : 1, C_FOAM);
+          this.kick(x, -(26 + 34 * p), 4 + 3 * p);
+        }
+        // [feel35] a few bubbles off a sinking / twitching lure
+        lureBubbles(x, y, n2 = 1) {
+          for (let i = 0; i < n2; i++) this.spawn(BUBBLE2, x + (Math.random() - 0.5) * 3, y + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 8, -(8 + Math.random() * 14), 0.6 + Math.random() * 0.4, 1, C_FOAM);
+        }
         // The haul to the surface before the leap: quick small splashes.
         surfaceThrash(f, p) {
           const len = this.F.fishLen?.(f) || 30;
@@ -107756,6 +108610,12 @@ void main() {
           this.maxGhost = null;
           this.ffx = new FightFX(this);
           this.tipBuf = [0, 0, 0, 0];
+          this.castF = null;
+          this.hiddenT = 99;
+          this.ptrSeen = false;
+          this.twitch = 0;
+          this.plopCool = 0;
+          this.landSkip = false;
         }
         // [crate26] Line length: reach in zones (line.js) and the deepest world y the hook may go (Infinity = no limit).
         lineReach() {
@@ -107857,11 +108717,11 @@ void main() {
         shake(n2) {
           this.cam?.shake?.(n2);
         }
-        setPose(pose2, hold = 0) {
-          if (hold > 0) this.poseHold = { pose: pose2, t: hold };
-          else this.pose = pose2;
+        setPose(pose3, hold = 0) {
+          if (hold > 0) this.poseHold = { pose: pose3, t: hold };
+          else this.pose = pose3;
           const b = this.boat;
-          if (b) b.pose = this.poseHold ? this.poseHold.pose : pose2;
+          if (b) b.pose = this.poseHold ? this.poseHold.pose : pose3;
         }
         // Camera focus that never shows past the edges of a world without water above (desktop intro).
         focusCam(x, y, zoom2, speed) {
@@ -108089,7 +108949,11 @@ void main() {
           this.maxCool = Math.max(0, this.maxCool - rdt);
           if (!(this.state === "idle" || this.state === "nibble")) this.atMaxLine = false;
           this.maxK = damp(this.maxK, this.atMaxLine && this.hook.visible ? 1 : 0, 8, rdt);
-          const canHook = worldInput && !g.paused && !g.fishingDisabled && !this.cine?.blocksHook;
+          if (!this.ptrSeen && (inp.inside || inp.external)) this.ptrSeen = true;
+          const canHook = worldInput && this.ptrSeen && !g.paused && !g.fishingDisabled && !this.cine?.blocksHook;
+          this.twitch = Math.max(0, this.twitch - rdt * 5);
+          this.plopCool = Math.max(0, this.plopCool - rdt);
+          const away = this.hiddenT;
           if (this.state === "bite") {
             h.visible = true;
           } else if (this.state === "idle" || this.state === "nibble") {
@@ -108098,16 +108962,25 @@ void main() {
               const px4 = h.x;
               const maxY = this.lineMaxY();
               const over2 = c.y > maxY + 1;
-              if (over2 && !this.atMaxLine && this.maxCool <= 0) this.onMaxLine();
+              if (over2 && !this.atMaxLine && this.maxCool <= 0 && !this.castF) this.onMaxLine();
               this.atMaxLine = over2;
               this.maxGhost = over2 ? [c.x, c.y] : null;
-              h.x = c.x;
-              h.y = Math.min(c.y, maxY) + h.dip;
+              const tx = c.x, ty = Math.min(c.y, maxY);
+              h.ax = tx;
+              h.ay = ty;
+              if (this.state === "idle" && !this.castF && away >= 0.5 && this.canFly(tx, ty)) this.startCast(tx, ty);
+              if (this.castF && this.stepCast(rdt, tx, ty)) {
+              } else {
+                h.x = tx;
+                h.y = ty + h.dip;
+              }
               h.av += ((px4 - h.x) * 0.02 - h.angle * 9 - h.av * 2.5) * dt * 10;
             } else if (this.state === "idle") {
               h.visible = false;
             }
           } else h.visible = false;
+          if (!h.visible) this.castF = null;
+          this.hiddenT = h.visible ? 0 : this.hiddenT + rdt;
           h.angle = clamp(h.angle + h.av * dt, -0.9, 0.9);
           h.dip = damp(h.dip, 0, 6, dt);
           this.rodX = damp(this.rodX, h.x, 2.2, dt);
@@ -108115,20 +108988,23 @@ void main() {
           this.baitSwing = clamp(this.baitSwing + this.baitSwingV * dt * 10, -0.8, 0.8);
           this.prevHX = h.x;
           const surf = w.surfaceY;
-          const inWater = h.visible && (surf === null || surf === void 0 || h.y > surf + 2);
+          const inWater = h.visible && !this.castF && (surf === null || surf === void 0 || h.y > surf + 2);
           if (inWater && !this.wasInWater && h.visible && surf !== null && surf !== void 0 && this.state === "idle") {
-            this.sfx("cast", { vol: 0.6 });
-            this.particles.splash(h.x, surf, 0.25);
-            this.particles.foam?.(h.x, surf, 3, { spread: 4 });
-            this.particles.aeroBubbles?.(h.x, surf + 6, 3, { w: 3, sizes: [2, 2, 3] });
-            if (g.state?.stats) g.state.stats.casts++;
-            if (this.boat) this.setPose("cast", 0.45);
+            if (this.castPlopped) this.castPlopped = false;
+            else if (away > 0 && away < 0.5) {
+              this.ffx.lureBubbles(h.x, h.y, 2);
+            } else if (this.plopCool <= 0) {
+              this.plopCool = 0.35;
+              this.sfx("splash_small", { vol: 0.35, pitch: 1.5 });
+              this.ffx.plop(h.x, 0.3);
+              if (g.state?.stats) g.state.stats.casts++;
+            }
           }
           this.wasInWater = inWater;
           const bait2 = g.currentBait();
           w.hook.x = h.x;
           w.hook.y = h.y;
-          w.hook.active = h.visible && canHook && this.state === "idle";
+          w.hook.active = h.visible && canHook && this.state === "idle" && !this.castF;
           w.hook.inWater = inWater;
           w.hook.bait = bait2 || BARE;
           w.hook.radiusMul = (this.stats?.baitRadius ?? 1) * (bait2 ? 1 : 0.6) * (0.85 + 0.15 * this.lureK());
@@ -108178,6 +109054,10 @@ void main() {
             default:
               break;
           }
+          if (this.ducked && this.state !== "fight") {
+            this.ducked = false;
+            g.audio?.duck?.(1);
+          }
           if (this.zapLine) {
             this.zapLine.t += rdt;
             if (this.zapLine.t > this.zapLine.dur + 0.15) this.zapLine = null;
@@ -108200,6 +109080,86 @@ void main() {
           if (this.cine && this.cine.update(dt, rdt) === "done") this.cine = null;
           if (this.lootPop && this.lootPop.update(rdt) === "done") this.lootPop = null;
           this.updateLoops();
+        }
+        // ------------------------------------------------------------------ [feel35] the cast
+        // A fresh cast flies from the rod tip: a short wind-up (the angler's cast pose, skipped ahead so the whip lands on
+        // the throw), the lure arcs out (the line unspools behind it), plops in above the aim (a small pixel crown, beads,
+        // ripple lines, bubbles: no rings), then sinks to the aim. Fish only notice it once it has landed.
+        canFly(tx, ty) {
+          const s = this.world.surfaceY, b = this.boat;
+          if (s === null || s === void 0 || !b || b.visible === false || !b.rodTip) return false;
+          if (this.game.ocean?.travelState || ty <= s + 2) return false;
+          const v = this.cam?.view?.();
+          if (v && (s < v.y0 + 4 || ty - s > (v.y1 - v.y0) * 0.75)) return false;
+          return true;
+        }
+        startCast(tx, ty) {
+          const b = this.boat;
+          this.castF = { t: 0, wind: 0.2, fly: 0, sink: 0.26, x0: 0, y0: 0, ex: tx, ey: 0, sx: tx, sy: ty, stage: "wind" };
+          this.setPose("cast", 0.95);
+          if (b) {
+            b.pose = "cast";
+            b.lastPose = "cast";
+            b.poseT = 0.16;
+          }
+          const [rx2, ry2] = this.rodTip();
+          this.hook.x = rx2;
+          this.hook.y = ry2 + 6;
+          this.castPlopped = false;
+        }
+        // Moves the hook along the flight. Returns true while it owns the hook (wind-up, flight, sink).
+        stepCast(dt, tx, ty) {
+          const C6 = this.castF, h = this.hook;
+          C6.t += dt;
+          const [rx2, ry2] = this.rodTip();
+          if (C6.stage === "wind") {
+            h.x = rx2 - 3;
+            h.y = ry2 + 5;
+            if (C6.t >= C6.wind) {
+              C6.stage = "fly";
+              C6.t = 0;
+              C6.x0 = rx2;
+              C6.y0 = ry2;
+              const s = this.ffx.levelAt(tx) ?? this.world.surfaceY;
+              C6.ex = tx;
+              C6.ey = s;
+              const d = Math.hypot(tx - rx2, s - ry2);
+              C6.fly = clamp(0.24 + d / 700, 0.26, 0.55);
+              C6.apex = Math.min(ry2, s) - clamp(14 + d * 0.22, 16, 70);
+              this.sfx("cast", { vol: 0.5, pitch: clamp(1.25 - d / 900, 0.85, 1.2) });
+            }
+            return true;
+          }
+          if (C6.stage === "fly") {
+            C6.ex = lerp(C6.ex, tx, Math.min(1, dt * 6));
+            const u2 = clamp012(C6.t / C6.fly), e2 = u2 * (2 - u2) * 0.35 + u2 * 0.65;
+            const mx2 = (C6.x0 + C6.ex) / 2;
+            h.x = (1 - e2) * (1 - e2) * C6.x0 + 2 * (1 - e2) * e2 * mx2 + e2 * e2 * C6.ex;
+            h.y = (1 - e2) * (1 - e2) * C6.y0 + 2 * (1 - e2) * e2 * C6.apex + e2 * e2 * C6.ey;
+            if (u2 >= 1) {
+              C6.stage = "sink";
+              C6.t = 0;
+              C6.sx = h.x;
+              C6.sy = C6.ey;
+              const d = Math.hypot(C6.ex - C6.x0, C6.ey - C6.y0), p = clamp(0.35 + d / 260, 0.35, 1);
+              this.ffx.plop(h.x, p);
+              this.particles.aeroBubbles?.(h.x, C6.ey + 6, 2, { w: 3, sizes: [2, 2, 3] });
+              this.sfx("splash_small", { vol: 0.32 + p * 0.25, pitch: 1.45 - p * 0.3 });
+              this.game.water?.disturb?.(h.x, C6.ey + 1, 0.3 + p * 0.3, 5);
+              this.plopCool = 0.35;
+              this.castPlopped = true;
+              const st = this.game.state?.stats;
+              if (st) st.casts++;
+              h.av += (Math.random() - 0.5) * 3;
+            }
+            return true;
+          }
+          const u = clamp012(C6.t / C6.sink), e = 1 - (1 - u) * (1 - u) * (1 - u);
+          h.x = lerp(C6.sx, tx, e);
+          h.y = lerp(C6.sy + 2, ty, e) + h.dip;
+          if (Math.random() < dt * 30) this.ffx.lureBubbles(h.x, h.y - 3, 1);
+          if (u >= 1) this.castF = null;
+          return true;
         }
         // The tutorial's first casts must get a bite: if nothing is keen on the bait for a few seconds, a friendly 'intro'
         // fish (Noobikarp: curious, greedy, bites at once) swims in from just outside the view and goes for the hook.
@@ -108295,6 +109255,8 @@ void main() {
               h.dip = 3 + rng.float(0, 2);
               h.av += rng.float(-2, 2);
               f.chompT = 0.15;
+              this.twitch = 1;
+              this.ffx.lureBubbles(h.x, h.y, 2);
               this.sfx("nibble", { pitch: rng.float(0.9, 1.2) });
               this.particles.bubbles(h.x, h.y, 2, { size: 1 });
               this.particles.ring?.(h.x, h.y, 0.25, "rgba(230,250,255,0.5)", { flat: 1 });
@@ -108317,8 +109279,10 @@ void main() {
               this.nibbleT = rng.float(0.75, 1.5) / this.lureK();
               if (this.fakeBite && this.nibblesLeft === 1) {
                 h.dip = 8;
+                this.twitch = 1.4;
                 f.say("!", 0.4);
                 this.sfx("nibble", { pitch: 0.7 });
+                this.cam?.rumble?.(0.6, 0.1);
                 this.fakeBite = false;
               }
             } else {
@@ -108331,6 +109295,12 @@ void main() {
               f.feel("determined", 1);
               f.chompT = 0.3;
               this.sfx("bite");
+              this.sfx("splash_small", { vol: 0.4, pitch: 0.75 });
+              this.cam?.hitstop?.(0.08);
+              this.cam?.rumble?.(1.6, 0.26);
+              this.shake(2);
+              this.twitch = 1.6;
+              this.ffx.lureBubbles(h.x, h.y, 5);
               this.particles.bubbles(h.x, h.y, 6);
               this.particles.aeroBubbles?.(h.x, h.y, 4, { w: 4, sizes: [2, 3, 3, 4] });
               this.particles.ringWave?.(h.x, h.y, 16, "#ffe27a", { life: 0.3, w: 2 });
@@ -108364,6 +109334,7 @@ void main() {
           f.feel("determined", 0.2);
           this.focusCam(lerp(f.x, h.x, 0.5), f.y, this.fightZoom() * 0.9, 1.8);
           h.dip = Math.max(h.dip, 4 + tug + Math.sin(this.t * 40) * 2);
+          this.twitch = Math.max(this.twitch, 0.25 + tug / 6);
           if (rng.chance(dt * 14)) this.particles.bubbles(h.x, h.y, 1, { size: 1 });
           const click = (inp.pressed || inp.keyPressed?.(" ")) && !g.ui?.blocking && canHook !== false;
           if (click) {
@@ -108427,6 +109398,8 @@ void main() {
           cam?.setLetterbox?.(true);
           cam?.slowmo?.(f.boss ? 0.35 : 0.3, f.boss ? 1.4 : 0.85);
           cam?.flash?.("#e8fbff", 0.35);
+          cam?.hitstop?.(0.05);
+          cam?.rumble?.(2.2, 0.3);
           this.shake(5);
           this.sfx("hookset");
           this.sfx("splash_small", { vol: 0.6, pitch: 0.8 });
@@ -108477,6 +109450,8 @@ void main() {
           this.ffx.fight(B2, dt);
           this.tension = B2.tension;
           f.controlled = true;
+          this.fightFeel(B2, rdt);
+          this.ducked = true;
           if (B2.inZone && !B2.beat && !B2.stunned && B2.mode !== "hookset") {
             this.tickT -= rdt;
             if (this.tickT <= 0) {
@@ -108506,8 +109481,8 @@ void main() {
             this.focusCam(f.x, fy, zoom2, B2.mode === "hookset" ? 4.5 : 3);
           }
           if (!this.poseHold) {
-            const pose2 = B2.stunned || this.gear.p > 0.08 ? "reel" : "pull";
-            if (pose2 !== this.pose) this.setPose(pose2);
+            const pose3 = B2.stunned || this.gear.p > 0.08 ? "reel" : "pull";
+            if (pose3 !== this.pose) this.setPose(pose3);
           }
           if (r === "ok") return;
           if (B2.crate) {
@@ -108517,6 +109492,39 @@ void main() {
           }
           if (r === "land") this.beginLanding();
           else this.fail(r);
+        }
+        // [feel35] Per-frame fight feel: the marker as drawn eases after the real one (a crit snap / backfire kick / chomp
+        // slides instead of teleporting), the music ducks under the fight and swells back as the catch nears (a rising
+        // tick at 80 / 85 / 90 / 95 %), and the line creaks louder and faster while it is about to get away.
+        fightFeel(B2, rdt) {
+          B2.mShow = B2.mShow === void 0 ? B2.marker : damp(B2.mShow, B2.marker, 22, rdt);
+          B2.zoneFlash = Math.max(0, (B2.zoneFlash || 0) - rdt * 4);
+          const near = clamp012((B2.progress - 0.75) / 0.22);
+          this.game.audio?.duck?.(B2.boss ? 0.8 : 0.62 + 0.38 * near, 0.55);
+          const step = Math.floor((B2.progress - 0.8) / 0.05);
+          if (B2.nearStep === void 0) B2.nearStep = -1;
+          if (step > B2.nearStep && step >= 0 && step <= 3 && !B2.boss?.shielded) {
+            B2.nearStep = step;
+            this.sfx("timing_good", { vol: 0.22 + step * 0.06, pitch: 1.15 + step * 0.17 });
+            B2.zoneFlash = Math.max(B2.zoneFlash, 0.5);
+          } else if (step < B2.nearStep - 1) B2.nearStep = step + 1;
+          if (B2.loseT > 0.45) {
+            this.loseCue = (this.loseCue ?? 0) - rdt;
+            if (this.loseCue <= 0) {
+              const k = clamp012(B2.loseT / 2.6);
+              this.loseCue = 0.75 - k * 0.45;
+              this.sfx("slack_warn", { vol: 0.35 + k * 0.35, pitch: 0.75 + k * 0.4 });
+              this.cam?.rumble?.(0.6 + k, 0.15);
+              if (!B2.holdOnSaid) {
+                B2.holdOnSaid = true;
+                const L4 = meterLayout(this);
+                this.titles.pop(B2.marker < 0 ? "SPIN! HOLD ON!" : "EASE OFF!", L4.cx, L4.cy - L4.h - 40 * L4.S, "#ffd23a", { scale: 1.6 });
+              }
+            }
+          } else {
+            this.loseCue = 0;
+            if (B2.loseT <= 0.05) B2.holdOnSaid = false;
+          }
         }
         // ------------------------------------------------------------------ battle callbacks (juice) [simple24]
         fishScreen() {
@@ -108528,11 +109536,19 @@ void main() {
           return [b.cx, b.cy];
         }
         // the marker entered / left the sweet zone
+        // [feel35] no chatter while it hovers on the edge: a cue only after the marker stayed on the other side a moment
         onZone(inside) {
+          const B2 = this.battle, t = this.t;
+          if (!B2) return;
+          const since = t - (B2.zoneCueT ?? -9);
+          B2.zoneCueT = t;
           if (inside) {
-            this.sfx("timing_good", { vol: 0.3, pitch: 1.4 });
-            this.gear.flashOn("#8be04a", 0.35);
-          } else this.sfx("reel_tick", { vol: 0.35, pitch: 0.6 });
+            if (since > 0.3) {
+              this.sfx("timing_good", { vol: 0.28, pitch: 1.4 });
+              this.gear.flashOn("#8be04a", 0.35);
+              B2.zoneFlash = 1;
+            }
+          } else if (since > 0.3 && !B2.beat && !B2.stunned) this.sfx("reel_tick", { vol: 0.3, pitch: 0.6 });
         }
         onLungeWarn(L4) {
           const [sx2, sy2] = this.fishScreen();
@@ -108546,6 +109562,7 @@ void main() {
           this.particles.bubbleTrail?.(f.x, f.y, Math.cos(this.battle?.away ?? 0) * -L4.dir * 90, 0, { n: 6 });
           this.particles.wake?.(f.x, f.y, this.battle?.away ?? 0, 4);
           this.ffx.lunge(this.battle, L4);
+          this.cam?.rumble?.(1.3, 0.22);
           this.shake(3);
           this.meterShake = 0.6;
         }
@@ -108576,6 +109593,8 @@ void main() {
         // a press outside the beat: the button wobbles (no charge spent)
         onShockFizzle(why) {
           this.btnDenied = 1;
+          if (this.t - (this.fizzleT ?? -9) < 0.9) return;
+          this.fizzleT = this.t;
           this.sfx("ui_error", { vol: 0.3 });
           if (why === "wait" && this.battle?.charges > 0) {
             const [bx, by] = this.btnPos();
@@ -108619,6 +109638,8 @@ void main() {
           this.ffx.shock(grade, chain2);
           this.cam?.flash?.(crit ? "#fff6c0" : "#bff8ff", crit ? 0.4 : 0.22);
           this.cam?.punch?.(f.x, f.y, crit ? 0.1 : 0.05, 0.3);
+          this.cam?.hitstop?.(crit ? 0.1 : 0.045);
+          this.cam?.rumble?.(crit ? 2.6 : 1.4, crit ? 0.38 : 0.2);
           if (crit) this.cam?.slowmo?.(0.35, 0.35);
           this.shake(crit ? 10 : 5);
           this.sfx(crit ? "thunder" : "glitch", { vol: crit ? 0.6 : 0.5, pitch: crit ? 1.3 : 1.2 });
@@ -108649,6 +109670,7 @@ void main() {
           this.sfx("static_burst", { vol: 0.7, pitch: 0.6 });
           this.sfx("timing_miss");
           this.shake(5);
+          this.cam?.rumble?.(1.8, 0.25);
           this.cam?.flash?.("#ff9a8a", 0.18);
           this.btnBad = 1;
           this.btnPress = 0.6;
@@ -108915,13 +109937,42 @@ void main() {
             this.box.drawWorld(ctx3);
           } else if (h.visible) {
             const [rx2, ry2] = this.rodTip();
-            this.drawRope(ctx3, rx2, ry2, h.x, h.y - 5, this.state === "bite" && this.hs ? 0.5 : this.maxK > 0.5 ? 1 : 0.2, false);
+            const C6 = this.castF;
+            this.drawRope(ctx3, rx2, ry2, h.x, h.y - 5, C6 ? C6.stage === "fly" ? 0.72 : C6.stage === "wind" ? 0.9 : 0.45 : this.state === "bite" && this.hs ? 0.5 : this.maxK > 0.5 ? 1 : 0.2, false);
+            this.drawAim(ctx3);
             if (this.maxK > 0.02) this.drawMaxLineWorld(ctx3);
             this.drawHookAndBait(ctx3);
             if (this.boxHover) drawBoxHover(ctx3, this, this.boxHover);
           }
           this.ffx.draw(ctx3);
           if (!this.hostCine) this.drawCinematicWorld(ctx3);
+        }
+        // [feel35] Aim preview: where the lure meets the water - a dangling lure above the surface, or a cast in flight. Two
+        // tiny foam dashes and a bead on the live waterline, crisp in screen pixels, pulsing softly. No rings.
+        drawAim(ctx3) {
+          const h = this.hook, C6 = this.castF, s = this.world.surfaceY;
+          if (s === null || s === void 0 || this.state !== "idle") return;
+          let x;
+          if (C6 && C6.stage !== "sink") x = C6.stage === "fly" ? C6.ex : h.ax ?? h.x;
+          else if (!C6 && h.y < s + 2 && (h.ay ?? h.y) < s + 2) x = h.x;
+          else return;
+          if (!Number.isFinite(x)) return;
+          const lv = this.ffx.levelAt(x) ?? s;
+          const m = ctx3.getTransform(), Z = Math.max(1, Math.round(Math.hypot(m.a, m.b)));
+          const X = Math.round(m.a * x + m.e), Y = Math.round(m.d * lv + m.f);
+          const a = (C6 ? 0.85 : 0.55) * (0.7 + 0.3 * Math.sin(this.t * 7));
+          const g = Math.max(2, Math.round(2.5 * Z)), dw = Math.max(2, Math.round(2 * Z));
+          ctx3.save();
+          ctx3.setTransform(1, 0, 0, 1, 0, 0);
+          ctx3.globalAlpha = a;
+          ctx3.fillStyle = "#0c3a52";
+          ctx3.fillRect(X - g - dw, Y, dw, 1);
+          ctx3.fillRect(X + g, Y, dw, 1);
+          ctx3.fillStyle = "#ffffff";
+          ctx3.fillRect(X - g - dw, Y - 1, dw, 1);
+          ctx3.fillRect(X + g, Y - 1, dw, 1);
+          ctx3.fillRect(X, Y - 2 - Math.floor(this.t * 4) % 2, 1, 1);
+          ctx3.restore();
         }
         // [fishui30] The flexing rod tip: a short graphite curve from the rod's tip to the bent tip (screen pixels).
         drawRodFlex(ctx3, rx2, ry2, tb) {
@@ -109007,7 +110058,7 @@ void main() {
           const T5 = clamp012(tension);
           const sag = (1 - T5) * Math.min(40, d * 0.18);
           const B2 = this.battle;
-          const amp = fight5 ? Math.max(0, T5 - 0.6) * 5 + (B2?.surging && !B2.stunned ? 0.8 : 0) + (B2?.stunned ? 0.7 : 0) + (this.ffx?.lineBuzz || 0) : 0;
+          const amp = fight5 ? Math.max(0, T5 - 0.6) * 5 + (B2?.surging && !B2.stunned ? 0.8 : 0) + (B2?.stunned ? 0.7 : 0) + (this.ffx?.lineBuzz || 0) : this.twitch * 1.4;
           const mx2 = (x0 + x1) / 2, my = (y0 + y1) / 2 + sag;
           const m = ctx3.getTransform();
           const Z = Math.max(1, Math.hypot(m.a, m.b));
@@ -109644,7 +110695,7 @@ void main() {
           ctx3.restore();
           drawAeroPanel(ctx3, r.x, r.y, W11, H8, { tone: "sky", radius: Math.round(12 * k), bubbles: 0, sparkle: 0 });
           ctx3.save();
-          pixelRectPath(ctx3, r.x + 4, r.y + 4, W11 - 8, H8 - 8, 9);
+          pixelRectPath(ctx3, r.x + 4, r.y + 4, W11 - 8, H8 - 8, Math.max(4, Math.round(12 * k) - 3));
           ctx3.clip();
           const sky = pixelGradient(ctx3, 0, r.y, 0, r.y + H8, [[0, "#1e8fe0"], [0.45, "#59c3ff"], [0.8, "#bfeaff"], [1, "#e8fbff"]], 6);
           ctx3.fillStyle = sky;
@@ -109763,8 +110814,7 @@ void main() {
             if (d.rec.trophy && t > 1.2) drawTrophy(ctx3, r.x + 50 * k, r.y + 96 * k, t, Math.round(48 * k));
           }
           if (t < 0.3) {
-            ctx3.fillStyle = rgba("#ffffff", (1 - t / 0.3) * 0.7);
-            ctx3.fillRect(r.x - 6, r.y - 6, W11 + 12, H8 + 12);
+            pixelRoundFill(ctx3, r.x - 6, r.y - 6, W11 + 12, H8 + 12, Math.round(12 * k) + 6, rgba("#ffffff", (1 - t / 0.3) * 0.7));
           }
           const full = g.tankCount() >= g.stats.tankCap;
           const relVal = Math.round((RELEASE_VALUE[d.sp.rarity] || 4) * valueMultiplier(d.rec));
@@ -110309,7 +111359,7 @@ void main() {
   function glassCard2(ctx3, x, y, w, h, o = {}) {
     const r = o.r ?? 6;
     const [top, a0] = hexA(o.top || "rgba(255,255,255,0.92)"), [bot, a1] = hexA(o.bottom || "rgba(214,240,252,0.88)");
-    if (o.shadow !== false) pixelShadow(ctx3, x, y, w, h, 1, 2, { n: notchOf(r, w, h), alpha: 0.16, color: "#083250" });
+    if (o.shadow !== false) pixelShadow(ctx3, x, y, w, h, 1, 2, { r, alpha: 0.16, color: "#083250" });
     drawAeroSurface(ctx3, x, y, w, h, { top, mid: mix(top, bot, 0.4), bot, a: [a0, a1], edge: o.edge ? hexA(o.edge)[0] : "#4a8eb8", r, gloss: o.gloss === false ? 0 : 0.4, glossH: Math.min(18, Math.round(h * 0.3)), rim: 0.9, glow: 0.25 });
   }
   function burst(ctx3, cx, cy, r, text, t = 0, o = {}) {
@@ -110362,7 +111412,7 @@ void main() {
     const hov = !o.disabled && ui.hover(r);
     const down = hov && ui.inp?.down;
     drawAeroButton(ctx3, x, y, w, h, { label: label3, icon: o.icon || null, tone: o.tone || "aqua", state: o.disabled ? "disabled" : down ? "down" : hov || o.active ? "hover" : "normal" });
-    if (o.active) pixelHalo(ctx3, x, y, w, h, 2, "#ffffff", 0.95);
+    if (o.active) pixelHalo(ctx3, x, y, w, h, "pill", "#ffffff", 0.95);
     if (hov && o.tip) ui.tip = o.tip;
     if (!o.disabled && ui.clicked(r)) {
       ui.game?.audio?.play(o.sound || "ui_click");
@@ -110551,8 +111601,8 @@ void main() {
           this.talk(deal && Math.random() < 0.5 ? `Deal of the day: ${deal.name} -30%!` : GREET[Math.floor(Math.random() * GREET.length)], "happy");
           g.emit?.("baitShopOpen");
         }
-        talk(text, mood = "happy", pose2 = "talk") {
-          this.say = { text, t: 0, mood, pose: pose2 };
+        talk(text, mood = "happy", pose3 = "talk") {
+          this.say = { text, t: 0, mood, pose: pose3 };
           try {
             this.game?.audio?.babble?.(text, "guide");
           } catch {
@@ -114376,8 +115426,7 @@ void main() {
           S15 += S15 % 2;
           const x = Math.round(this.X(0)), y = Math.round(this.Y(0) + Math.sin(t * 1.6) * 1.5 * z);
           drawAeroGlow(ctx3, x, y, S15 * 0.9, "#bfffd0", 0.22 + 0.06 * Math.sin(t * 1.7));
-          ctx3.fillStyle = "rgba(2,20,52,0.35)";
-          ctx3.fillRect(x - Math.round(S15 * 0.38), y + Math.round(S15 / 2) + 2, Math.round(S15 * 0.76), Math.max(2, Math.round(S15 * 0.06)));
+          pixelRoundFill(ctx3, x - Math.round(S15 * 0.38), y + Math.round(S15 / 2) + 1, Math.round(S15 * 0.76), Math.max(3, Math.round(S15 * 0.06) + 1), "pill", "rgba(2,20,52,0.35)");
           const tile3 = nodeTile(S15, "root", null);
           ctx3.drawImage(tile3, x - S15 / 2 - tile3.pad, y - S15 / 2 - tile3.pad);
           this.shine(ctx3, x, y, S15, 0.4, 2.6);
@@ -114435,8 +115484,7 @@ void main() {
             const txt = B2.name.toUpperCase();
             const gr = 3.5, w = measureText(txt, "big") + 22, h = 17;
             const x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
-            ctx3.fillStyle = "rgba(2,20,52,0.3)";
-            ctx3.fillRect(x + 3, y + h, w - 6, 2);
+            pixelShadow(ctx3, x, y, w, h, 0, 2, { r: 5, alpha: 0.3, color: "#021434" });
             ctx3.drawImage(aeroSurface(w, h, { tone: toneFrom(col), r: 5, gloss: 0.8, glossH: 7, curve: 1, rim: 0.85, glow: 0.6 }), x, y);
             const g = gemTex(gr, mix(col, "#ffffff", 0.25), GEM_CUT[b]);
             ctx3.drawImage(g, Math.round((x + 9 - g.width / 2) * 2) / 2, Math.round((y + h / 2 - g.height / 2) * 2) / 2);
@@ -114471,15 +115519,9 @@ void main() {
         // selection marker: four pixel corner brackets that breathe in and out (no rings)
         drawBrackets(ctx3, x, y, S15, col = "#ffffff") {
           const o = Math.round(S15 / 2 + 3 + Math.abs(Math.sin(this.t * 4)) * 3), l = Math.max(5, Math.round(S15 * 0.2)), w = 2;
-          for (const [sx2, sy2] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-            const cx = x + sx2 * o, cy = y + sy2 * o;
-            ctx3.fillStyle = "#062a50";
-            ctx3.fillRect(Math.min(cx, cx - sx2 * l) - 1, cy - (sy2 > 0 ? w : 0) - 1, l + 2, w + 2);
-            ctx3.fillRect(cx - (sx2 > 0 ? w : 0) - 1, Math.min(cy, cy - sy2 * l) - 1, w + 2, l + 2);
-            ctx3.fillStyle = col;
-            ctx3.fillRect(Math.min(cx, cx - sx2 * l), cy - (sy2 > 0 ? w : 0), l, w);
-            ctx3.fillRect(cx - (sx2 > 0 ? w : 0), Math.min(cy, cy - sy2 * l), w, l);
-          }
+          void l;
+          void w;
+          drawPixelBrackets(ctx3, x - o, y - o, o * 2, o * 2, 0, { col, ink: "#062a50" });
         }
         drawNode(ctx3, nd) {
           const A2 = this.a(nd.id), t = this.t, z = this.cam.z, st = this.game.state;
@@ -114506,8 +115548,7 @@ void main() {
             const c = labCheck(st, nd, this.game.stats);
             return c.paid && c.gateOk;
           })();
-          ctx3.fillStyle = "rgba(2,20,52,0.32)";
-          ctx3.fillRect(x - Math.round(S15 * 0.36), y0 + S15 + 1, Math.round(S15 * 0.72), Math.max(2, Math.round(S15 * 0.07)));
+          pixelRoundFill(ctx3, x - Math.round(S15 * 0.36), y0 + S15, Math.round(S15 * 0.72), Math.max(3, Math.round(S15 * 0.07) + 1), "pill", "rgba(2,20,52,0.32)");
           const look = s === "done" ? "done" : s === "researching" || s === "queued" ? "brew" : "open";
           if (s === "available" && !sealed) drawAeroGlow(ctx3, x, y, S15 * 0.85, col, (afford ? 0.22 : 0.12) + 0.08 * Math.sin(t * 2.4 + A2.ph));
           else if (s === "done") drawAeroGlow(ctx3, x, y, S15 * 0.7, col, 0.14);
@@ -114944,8 +115985,7 @@ void main() {
           const r = this.cardRect = { x, y, w: W11, h: H8 };
           ctx3.save();
           ctx3.globalAlpha *= k;
-          ctx3.fillStyle = "rgba(2,26,56,0.35)";
-          ctx3.fillRect(x + 4, y + 5, W11, H8);
+          pixelShadow(ctx3, x, y, W11, H8, 4, 5, { r: 8, alpha: 0.35, color: "#021a38" });
           ctx3.drawImage(aeroSurface(W11, H8, { tone: "frost", r: 8, gloss: 0.35, glossH: 30, curve: 2, rim: 0.9, glow: 0.4, glowColor: "#bfeaff", bubbles: 3, seed: 11 }), x, y);
           ctx3.drawImage(aeroSurface(W11 - 8, HEAD4 - 4, { tone: hidden ? { top: "#2a3a52", mid: "#121c2c", bot: "#05080e", edge: "#000000", a: [1, 1] } : toneFrom(col), r: 6, gloss: hidden ? 0.25 : 0.75, glossH: 22, curve: 2, rim: 0.85, glow: 0.5, streak: true, seed: 5 }), x + 4, y + 4);
           {
@@ -115040,9 +116080,9 @@ void main() {
     if (o.glow) drawAeroGlow(ctx3, x + w / 2, y + h / 2, Math.max(w, h) * 0.75, o.glow, 0.55);
     drawAeroSurface(ctx3, x, y, w, h, { top: "#ffffff", mid: "#f4fbff", bot: o.bottom || "#d9f2fc", a: [0.98, 0.96], edge: o.sel ? "#0a5a9a" : o.edge || "#4a8eb8", r: 8, gloss: 0.35, glossH: Math.min(14, Math.round(h * 0.25)), rim: 1, glow: 0.25 });
     if (o.sel) {
-      pixelHalo(ctx3, x, y, w, h, 2, "#ffffff", 1);
-      pixelHalo(ctx3, x - 1, y - 1, w + 2, h + 2, 3, "#35c8ff", 1);
-    } else if (hov) pixelHalo(ctx3, x, y, w, h, 2, "#35c8ff", 0.8);
+      pixelHalo(ctx3, x, y, w, h, 8, "#ffffff", 1);
+      pixelHalo(ctx3, x - 1, y - 1, w + 2, h + 2, 9, "#35c8ff", 1);
+    } else if (hov) pixelHalo(ctx3, x, y, w, h, 8, "#35c8ff", 0.8);
     ctx3.restore();
     return hov;
   }
@@ -115116,8 +116156,7 @@ void main() {
         ctx3.drawImage(ic, Math.round(x + TW2 / 2 - ic.width / 2), Math.round(y + TH2 * (two ? 0.37 : 0.42) - ic.height / 2 + bob));
         ctx3.globalAlpha = 1;
       }
-      ctx3.fillStyle = rarityCol(rod.rarity);
-      ctx3.fillRect(x + 8, y + TH2 - 5, TW2 - 16, 3);
+      pixelRoundFill(ctx3, x + 8, y + TH2 - 5, TW2 - 16, 3, "pill", rarityCol(rod.rarity));
       tileName(ctx3, rod.name, x + TW2 / 2, y + TH2 - 15, TW2 - 8, owned ? INK6 : "#7a90a4");
       if (eq) {
         const ck = getUiIcon("check");
@@ -116447,8 +117486,7 @@ void main() {
           const tank = { x: F3.content.x + 6, y: F3.content.y + 2, w: F3.content.w - 12, h: 108 };
           ctx3.drawImage(aeroCached(`wtank|${tank.w}|${tank.h}`, () => tankTex(tank.w, tank.h)), tank.x, tank.y);
           ctx3.save();
-          ctx3.beginPath();
-          ctx3.rect(tank.x + 3, tank.y + 3, tank.w - 6, tank.h - 6);
+          pixelRectPath(ctx3, tank.x + 3, tank.y + 3, tank.w - 6, tank.h - 6, 9);
           ctx3.clip();
           ctx3.fillStyle = "rgba(255,255,255,0.08)";
           for (let i = 0; i < 4; i++) {
@@ -117050,9 +118088,9 @@ void main() {
       const sx2 = x + Math.round(s.A.stand[0]) - ox, sy2 = by + Math.round(s.A.stand[1]) - oy;
       let an2 = null;
       if (!peer.charErr) {
-        const [pose2, pt] = poseOf2(peer, t);
+        const [pose3, pt] = poseOf2(peer, t);
         try {
-          an2 = drawCharacter(lc, sx2, sy2, { pose: pose2, t: pt, facing: p.dir, look: p.look || void 0, scale: CHAR_SCALE2, id: "net:" + peer.key, shadow: true });
+          an2 = drawCharacter(lc, sx2, sy2, { pose: pose3, t: pt, facing: p.dir, look: p.look || void 0, scale: CHAR_SCALE2, id: "net:" + peer.key, shadow: true });
         } catch (e) {
           peer.charErr = true;
           if (!warned3) {
@@ -118563,11 +119601,11 @@ void main() {
             a.emoteT = this.t;
           }
         }
-        player(pose2, secs = 1.6, emote) {
-          if (!pose2) return;
-          this.pl = { pose: pose2, until: this.t + secs, t0: this.t, emote: emote ?? PLAYER_EMOTE[pose2] ?? null };
-          if (pose2 === "jump") this.g.audio?.play?.("boing", { vol: 0.4, pitch: 1.3 });
-          const say = PLAYER_SAY[pose2];
+        player(pose3, secs = 1.6, emote) {
+          if (!pose3) return;
+          this.pl = { pose: pose3, until: this.t + secs, t0: this.t, emote: emote ?? PLAYER_EMOTE[pose3] ?? null };
+          if (pose3 === "jump") this.g.audio?.play?.("boing", { vol: 0.4, pitch: 1.3 });
+          const say = PLAYER_SAY[pose3];
           if (say) {
             try {
               this.g.audio?.babble?.(say, "player");
@@ -119403,10 +120441,10 @@ void main() {
               const an2 = SEAL_ANIMS.has(anim) ? anim : SEAL_MAP[anim] || "idle";
               A2 = drawNPC(og, "seal", { x: 0, y: foot, t, size: this.cine.sealSz(), facing: a.face, anim: an2, talk, mood, ride: 0, id: "qc-seal", noseBubble: a.nose || 0 });
             } else {
-              let pose2 = anim;
-              if (a.id === "fizz" || a.id === "marina") pose2 = BUBBLE_MAP[anim] || anim;
-              else pose2 = ["cheer", "clap", "wiggle", "spin", "laugh", "wave", "jump", "dance", "flex"].includes(anim) ? "cheer" : ["talk", "point", "think", "blow"].includes(anim) ? "talk" : "idle";
-              A2 = drawNPC(og, a.id, { x: 0, y: foot, t, scale: this.cine.npcScale(a.id), facing: a.face, pose: pose2, talk, mood, id: "qc-" + a.id, shadow: false });
+              let pose3 = anim;
+              if (a.id === "fizz" || a.id === "marina") pose3 = BUBBLE_MAP[anim] || anim;
+              else pose3 = ["cheer", "clap", "wiggle", "spin", "laugh", "wave", "jump", "dance", "flex"].includes(anim) ? "cheer" : ["talk", "point", "think", "blow"].includes(anim) ? "talk" : "idle";
+              A2 = drawNPC(og, a.id, { x: 0, y: foot, t, scale: this.cine.npcScale(a.id), facing: a.face, pose: pose3, talk, mood, id: "qc-" + a.id, shadow: false });
             }
           } catch {
             A2 = null;
@@ -119790,7 +120828,8 @@ void main() {
       const sy2 = top ? h2 - D2 * 6 : D2 * 4, S15 = D2 * 2;
       for (let x = D2 * 6; x < w2 - D2 * 4; x += D2 * 14) {
         g.fillStyle = "#0a2a56";
-        g.fillRect(x - D2, sy2 - D2, S15 + D2 * 2, S15 + D2 * 2);
+        g.fillRect(x, sy2 - D2, S15, S15 + D2 * 2);
+        g.fillRect(x - D2, sy2, S15 + D2 * 2, S15);
         g.fillStyle = "#3cb4f0";
         g.fillRect(x, sy2, S15, S15);
         g.fillStyle = "#e8fbff";
@@ -120047,9 +121086,9 @@ void main() {
             c.width = 4;
             c.height = 4;
             const g = c.getContext("2d");
-            for (const pose2 of poses2) for (let i = 0; i < 8; i++) {
+            for (const pose3 of poses2) for (let i = 0; i < 8; i++) {
               try {
-                drawNPC(g, id2, { x: 2, y: 2, t: i * 0.27, scale: self.npcScale(id2), facing: 1, pose: pose2, mood: pose2 === "cheer" ? "excited" : "happy", id: "qc-warm", shadow: false });
+                drawNPC(g, id2, { x: 2, y: 2, t: i * 0.27, scale: self.npcScale(id2), facing: 1, pose: pose3, mood: pose3 === "cheer" ? "excited" : "happy", id: "qc-warm", shadow: false });
               } catch {
               }
               yield;
@@ -120530,13 +121569,11 @@ void main() {
             const done = (b.steps || []).slice(0, b.si ?? 0).filter((s) => s.n).length + (this.dlg.active ? 1 : 0);
             for (let i = 0; i < steps.length; i++) {
               const px4 = 16 + i * 9, on = i < done;
-              ctx3.fillStyle = "#04182e";
-              ctx3.fillRect(px4 - 1, y - 1, 7, 7);
-              ctx3.fillStyle = on ? i === done - 1 ? "#ffe066" : "#7ad8ff" : "#1d4f86";
-              ctx3.fillRect(px4, y, 5, 5);
+              pixelRoundFill(ctx3, px4 - 1, y - 1, 7, 7, "pill", "#04182e");
+              pixelRoundFill(ctx3, px4, y, 5, 5, "pill", on ? i === done - 1 ? "#ffe066" : "#7ad8ff" : "#1d4f86");
               if (on) {
                 ctx3.fillStyle = "#ffffff";
-                ctx3.fillRect(px4, y, 2, 1);
+                ctx3.fillRect(px4 + 1, y + 1, 1, 1);
               }
             }
           }
@@ -120627,10 +121664,9 @@ void main() {
           ctx3.globalAlpha = a0 * clamp012(d.t * 6);
           const col = this.art.NPC_COL[d.npc] || "#8fdcff";
           ctx3.drawImage(aeroSurface(w, h, { top: "#3aa4f0", mid: "#1468c0", bot: "#0a3f86", a: [0.97, 0.98], edge: "#04264e", r: 12, gloss: 0.35, glossH: 18, curve: 2, rim: 0.85, glow: 0.5, glowColor: "#7ad8ff", bubbles: 4, seed: 61 }), x, y);
-          ctx3.fillStyle = shade(col, -0.25);
-          ctx3.fillRect(x + 6, y + 10, 3, h - 20);
+          pixelRoundFill(ctx3, x + 6, y + 10, 3, h - 20, "pill", shade(col, -0.25));
           ctx3.fillStyle = mix(col, "#ffffff", 0.4);
-          ctx3.fillRect(x + 6, y + 10, 1, h - 20);
+          ctx3.fillRect(x + 6, y + 11, 1, h - 22);
           const name = this.art.npcName(d.npc).toUpperCase();
           const nfs = 16, nw = Math.min(w - tx0, Math.ceil(alagardWidth(name, nfs)) + 22), nh = 21;
           const pc = shade(col, -0.12);
@@ -120821,10 +121857,10 @@ void main() {
           drawAeroGlow(ctx3, x, y, cw * 0.7, "#06264e", 0.45);
           drawWord(ctx3, name, T5.card, x, y, 1, 1);
           const rw = Math.round(cw * ease.outCubic(clamp012((u - 0.3) / 0.5)));
-          ctx3.fillStyle = "#04264e";
-          ctx3.fillRect(Math.round(x - cw / 2) - 1, y + Math.round((c?.height || 30) / 2) + 2, rw + 2, 4);
-          ctx3.fillStyle = "#ffd23a";
-          ctx3.fillRect(Math.round(x - cw / 2), y + Math.round((c?.height || 30) / 2) + 3, rw, 2);
+          if (rw > 0) {
+            pixelRoundFill(ctx3, Math.round(x - cw / 2) - 1, y + Math.round((c?.height || 30) / 2) + 2, rw + 2, 4, "pill", "#04264e");
+            pixelRoundFill(ctx3, Math.round(x - cw / 2), y + Math.round((c?.height || 30) / 2) + 3, rw, 2, "pill", "#ffd23a");
+          }
           const night = !!b.stage?.night?.();
           const time = night && SETS[ch.id]?.nightTime || SETS[ch.id]?.time || "";
           if (time && u > 0.45) {
@@ -121289,12 +122325,10 @@ void main() {
           if (sk > 0) {
             const rw = Math.round((b.title?.w || 200) * 0.8 * ease.outCubic(sk));
             const ry2 = ty + Math.round((b.title?.h || 40) / 2) + 6;
-            ctx3.fillStyle = "#04264e";
-            ctx3.fillRect(Math.round(b.cx - rw / 2) - 1, ry2 - 1, rw + 2, 4);
-            ctx3.fillStyle = "#ffd23a";
-            ctx3.fillRect(Math.round(b.cx - rw / 2), ry2, rw, 2);
+            pixelRoundFill(ctx3, Math.round(b.cx - rw / 2) - 1, ry2 - 1, rw + 2, 4, "pill", "#04264e");
+            pixelRoundFill(ctx3, Math.round(b.cx - rw / 2), ry2, rw, 2, "pill", "#ffd23a");
             ctx3.fillStyle = "#fff6c8";
-            ctx3.fillRect(Math.round(b.cx - rw / 2), ry2, rw, 1);
+            ctx3.fillRect(Math.round(b.cx - rw / 2) + 1, ry2, Math.max(0, rw - 2), 1);
             drawAnimIcon(ctx3, "biome:" + ch.ocean, b.cx - Math.round((b.title?.w || 200) * 0.5) - 18, ty, 26, this.t, 0, { hover: 0.4 });
             drawWord(ctx3, OCEAN_NAMES[ch.ocean] || ch.ocean, T5.sub, b.cx, ry2 + 16, 1, sk);
             if (!b.fx.sub) {
@@ -121415,13 +122449,10 @@ void main() {
           ctx3.scale(s, s);
           const w = c ? c.width + 10 : 40, h = c ? c.height + 4 : 16;
           ctx3.globalAlpha *= k > 1 ? clamp012(2.2 - k) * 1.2 : 1;
-          ctx3.fillStyle = "rgba(14,74,30,0.85)";
-          ctx3.fillRect(-w / 2, -h / 2, w, h);
-          ctx3.fillStyle = "rgba(120,230,90,0.95)";
-          ctx3.fillRect(-w / 2 + 1, -h / 2 + 1, w - 2, 1);
-          ctx3.fillRect(-w / 2 + 1, h / 2 - 2, w - 2, 1);
-          ctx3.fillRect(-w / 2 + 1, -h / 2 + 1, 1, h - 2);
-          ctx3.fillRect(w / 2 - 2, -h / 2 + 1, 1, h - 2);
+          const sx0 = -Math.round(w / 2), sy0 = -Math.round(h / 2);
+          pixelRoundFill(ctx3, sx0, sy0, w, h, 6, "rgba(14,74,30,0.85)");
+          pixelRoundFill(ctx3, sx0 + 1, sy0 + 1, w - 2, h - 2, 5, "rgba(120,230,90,0.95)");
+          pixelRoundFill(ctx3, sx0 + 2, sy0 + 2, w - 4, h - 4, 4, "#145a24");
           if (c) ctx3.drawImage(c, Math.round(-c.width / 2), Math.round(-c.height / 2));
           else drawText(ctx3, "DONE!", -14, -3, { font: "small", color: "#ffffff" });
           ctx3.restore();
@@ -121993,16 +123024,15 @@ void main() {
     x = Math.round(x);
     y = Math.round(y);
     w = Math.round(w);
-    ctx3.fillStyle = rgba("#0b4f8f", 0.55);
-    ctx3.fillRect(x, y, w, h + 1);
-    ctx3.fillStyle = rgba("#cfeefc", 0.9);
-    ctx3.fillRect(x + 1, y + 1, w - 2, Math.max(1, h - 1));
+    pixelRoundFill(ctx3, x, y, w, h + 1, "pill", rgba("#0b4f8f", 0.55));
+    pixelRoundFill(ctx3, x + 1, y + 1, w - 2, Math.max(1, h - 1), "pill", rgba("#cfeefc", 0.9));
     const fw = Math.round((w - 2) * clamp012(k));
     if (fw >= 1) {
-      ctx3.fillStyle = "#4cbf2c";
-      ctx3.fillRect(x + 1, y + 1, fw, Math.max(1, h - 1));
-      ctx3.fillStyle = "#9cf060";
-      ctx3.fillRect(x + 1, y + 1, fw, 1);
+      pixelRoundFill(ctx3, x + 1, y + 1, Math.max(Math.min(w - 2, h), fw), Math.max(1, h - 1), "pill", "#4cbf2c");
+      if (fw > h) {
+        ctx3.fillStyle = "#9cf060";
+        ctx3.fillRect(x + 1 + Math.ceil(h / 2), y + 1, fw - h, 1);
+      }
     }
   }
   function rewardIcon(ctx3, rw, cx, cy, px4, t, ph = 0) {
@@ -122400,10 +123430,7 @@ void main() {
           drawText(ctx3, "Q", r.x + w - kb - 2, r.y + 5, { font: "small", color: "#3c6f88" });
           if (ch) {
             const n2 = ch.quests.length, d = ch.quests.filter((q) => S15.done[q.id]).length;
-            for (let i = 0; i < n2; i++) {
-              ctx3.fillStyle = i < d ? "#4cc83a" : rgba("#0c3a52", 0.16);
-              ctx3.fillRect(r.x + 18 + i * 7, r.y + HH - 4, 5, 2);
-            }
+            for (let i = 0; i < n2; i++) pixelRoundFill(ctx3, r.x + 18 + i * 7, r.y + HH - 5, 5, 3, "pill", i < d ? "#4cc83a" : rgba("#0c3a52", 0.16));
           }
           let y = r.y + HH;
           this.rowRects = {};
@@ -122674,12 +123701,10 @@ void main() {
             this.tabX = this.tabX == null ? this.tabSlot.x : this.tabX + (this.tabSlot.x - this.tabX) * k;
             this.tabW = this.tabW == null ? this.tabSlot.w : this.tabW + (this.tabSlot.w - this.tabW) * k;
             const ux = Math.round(this.tabX + 6), uw = Math.round(this.tabW - 12), uy = hb.y + 27;
-            ctx3.fillStyle = "#1a5e12";
-            ctx3.fillRect(ux - 1, uy - 1, uw + 2, 5);
-            ctx3.fillStyle = "#ffd23a";
-            ctx3.fillRect(ux, uy, uw, 3);
+            pixelRoundFill(ctx3, ux - 1, uy - 1, uw + 2, 5, "pill", "#1a5e12");
+            pixelRoundFill(ctx3, ux, uy, uw, 3, "pill", "#ffd23a");
             ctx3.fillStyle = "#fff6c8";
-            ctx3.fillRect(ux, uy, uw, 1);
+            ctx3.fillRect(ux + 1, uy, uw - 2, 1);
             for (let i = 0; i < 3; i++) {
               const sx2 = ux + (t * 40 + i * uw / 3) % uw;
               ctx3.fillStyle = "#ffffff";
@@ -122893,17 +123918,13 @@ void main() {
           if (isDone) {
             const lab3 = main ? "DONE!" : "CLAIMED", sw = measureText(lab3, "small") + 14;
             ctx3.save();
-            ctx3.translate(r.x + r.w - 40, r.y + r.h - 14);
-            ctx3.rotate(-0.15);
+            ctx3.translate(Math.round(r.x + r.w - 40 - sw / 2) + Math.round(sw / 2), r.y + r.h - 14);
+            const s0 = -Math.round(sw / 2);
+            pixelRoundFill(ctx3, s0, -8, sw, 16, 6, rgba("#0e4a1e", 0.85));
+            pixelRoundFill(ctx3, s0 + 1, -7, sw - 2, 14, 5, "#7ae65a");
+            pixelRoundFill(ctx3, s0 + 2, -6, sw - 4, 12, 4, "#13561f");
             ctx3.fillStyle = rgba("#0e4a1e", 0.85);
-            ctx3.fillRect(-sw / 2, -8, sw, 16);
-            ctx3.fillStyle = "#7ae65a";
-            ctx3.fillRect(-sw / 2 + 1, -7, sw - 2, 1);
-            ctx3.fillRect(-sw / 2 + 1, 6, sw - 2, 1);
-            ctx3.fillRect(-sw / 2 + 1, -7, 1, 14);
-            ctx3.fillRect(sw / 2 - 2, -7, 1, 14);
-            ctx3.fillStyle = rgba("#0e4a1e", 0.85);
-            for (let k = 0; k < 4; k++) ctx3.fillRect(-sw / 2 + 3 + (k * 13 + q.id.length * 7) % (sw - 6), k % 2 ? 6 : -7, 2, 1);
+            for (let k = 0; k < 3; k++) ctx3.fillRect(s0 + 6 + (k * 13 + q.id.length * 7) % Math.max(1, sw - 12), k % 2 ? 6 : -7, 2, 1);
             drawText(ctx3, lab3, Math.round(-measureText(lab3, "small") / 2), -3, { font: "small", color: "#e8ffd8", shadow: "#0e4a1e" });
             ctx3.restore();
           } else if (ready3) {
@@ -123225,10 +124246,8 @@ void main() {
           for (let k = 0; k < n2; k++) {
             const on = !!S15.done[m.tiers[k].id], rd = book2.isReady(m.tiers[k].id);
             const sx2 = r.x + 24 - n2 * 7 / 2 + k * 7 + 3, sy2 = r.y + 50;
-            ctx3.fillStyle = on ? "#ffc82a" : rd ? "#7adf4a" : rgba("#0c3a52", 0.2);
-            ctx3.fillRect(sx2 - 2, sy2, 5, 5);
-            ctx3.fillStyle = on ? "#fff6a0" : rgba("#ffffff", 0.5);
-            ctx3.fillRect(sx2 - 1, sy2 + 1, 2, 1);
+            if (on || rd) pixelBubble2(ctx3, sx2 + 0.5, sy2 + 2.5, 2.5, { tint: on ? "#ffc82a" : "#7adf4a", iris: false });
+            else pixelRoundFill(ctx3, sx2 - 2, sy2, 5, 5, "pill", rgba("#0c3a52", 0.2));
           }
           const show = firstReady || q;
           const tx = r.x + 50, tw = r.w - 50 - 8;
@@ -123919,8 +124938,7 @@ void main() {
             }
             g.input.keysPressed?.clear?.();
           }
-          ctx3.fillStyle = "rgba(2,26,56,0.3)";
-          ctx3.fillRect(R8.x + 4, R8.y + 6, R8.w, R8.h);
+          pixelShadow(ctx3, R8.x, R8.y, R8.w, R8.h, 4, 6, { r: 12, alpha: 0.3, color: "#021a38" });
           drawAeroSurface(ctx3, R8.x, R8.y, R8.w, R8.h, { top: "#f4fdff", mid: "#cdeefc", bot: "#8fd0f0", a: [0.98, 0.98], edge: "#0b4f8f", r: 12, gloss: 0.45, glossH: 24, curve: 3, rim: 0.95, glow: 0.6, streak: true, bubbles: 4 });
           drawLeafSprig(ctx3, R8.x + R8.w - 4, R8.y + R8.h - 6, "br", 0.9);
           const H8 = L4.head;
@@ -124170,8 +125188,7 @@ void main() {
           const partnerOk = bf && bf !== rec && rec.inTank;
           const lift = Math.round((A2.hov * 2 + Math.sin(A2.pop * Math.PI) * 3) * 2) / 2;
           const x = r.x, y = r.y - lift, w = r.w, h = r.h;
-          ctx3.fillStyle = "rgba(4,40,80,0.18)";
-          ctx3.fillRect(x + 4, r.y + h, w - 8, 2 + A2.hov);
+          pixelRoundFill(ctx3, x + 4, r.y + h - 1, w - 8, 3 + Math.round(A2.hov), "pill", "rgba(4,40,80,0.18)");
           if (A2.hov > 0.05 || sel) drawAeroGlow(ctx3, x + w / 2, y + h / 2, w * 0.62, partnerOk ? "#ff9ed2" : rar.color, 0.22 * Math.max(A2.hov, A2.sel));
           const tone5 = { top: mix(rar.color, "#ffffff", 0.72), mid: mix(rar.color, "#ffffff", 0.35), bot: rar.color, edge: sel ? "#ffffff" : rar.dark, a: [1, 1], glow: "#ffffff" };
           drawAeroSurface(ctx3, x, y, w, h, { tone: tone5, r: 8, gloss: 0.55, glossH: 12, curve: 2, rim: 0.9, glow: 0.5, streak: RARITY_ORDER.indexOf(sp.rarity) >= 2 });
@@ -124388,11 +125405,9 @@ void main() {
         }
         drawConfirm(ctx3, ui, R8) {
           const c = this.confirm;
-          ctx3.fillStyle = "rgba(4,48,78,0.4)";
-          ctx3.fillRect(R8.x, R8.y, R8.w, R8.h);
+          pixelRoundFill(ctx3, R8.x, R8.y, R8.w, R8.h, 12, "rgba(4,48,78,0.4)");
           const w = 300, h = 104, x = Math.round(R8.x + R8.w / 2 - w / 2), y = Math.round(R8.y + R8.h / 2 - h / 2);
-          ctx3.fillStyle = "rgba(2,26,56,0.35)";
-          ctx3.fillRect(x + 4, y + 5, w, h);
+          pixelShadow(ctx3, x, y, w, h, 4, 5, { r: 12, alpha: 0.35, color: "#021a38" });
           drawAeroSurface(ctx3, x, y, w, h, { tone: "frost", r: 12, gloss: 0.5, glossH: 22, rim: 0.9, glow: 0.6, streak: true, sparkle: 2 });
           const n2 = c.recs.length;
           const nm = n2 === 1 ? c.recs[0].name || SPECIES_BY_ID[c.recs[0].species]?.name : `${n2} fish`;
@@ -124657,8 +125672,7 @@ void main() {
             const tone5 = sel ? "aqua" : hov ? "white" : "frost";
             if (open && chk.ok) drawAeroGlow(ctx3, x + TW2 / 2, y + TH2 / 2, 42, "#c8ff7a", 0.25 + 0.15 * Math.sin(t * 3 + i));
             ctx3.drawImage(aeroCached(`wstile|${TW2}|${TH2}|${tone5}`, () => aeroSurface(TW2, TH2, { tone: tone5, r: 8, gloss: 0.6, glossH: 16, rim: 0.9, glow: 0.4 })), x, y);
-            ctx3.fillStyle = open ? col : "#aab8c6";
-            ctx3.fillRect(x + 4, y + TH2 - 7, TW2 - 8, 3);
+            pixelRoundFill(ctx3, x + 5, y + TH2 - 7, TW2 - 10, 3, "pill", open ? col : "#aab8c6");
             ctx3.globalAlpha = open ? 1 : 0.35;
             const bob = sel ? Math.round(Math.sin(t * 3) * 1.5) : 0;
             drawRef(ctx3, rc.icon, x + TW2 / 2, y + 30 + bob, 40, t);
@@ -124683,12 +125697,7 @@ void main() {
               } else if (chk.queued) {
                 const ic = getUiIcon("clock");
                 if (ic) ctx3.drawImage(ic, x + TW2 - 14, y + 4);
-              } else if (chk.ok) {
-                ctx3.fillStyle = "#4cd06a";
-                ctx3.fillRect(x + TW2 - 11, y + 5, 6, 6);
-                ctx3.fillStyle = "#c8ffb0";
-                ctx3.fillRect(x + TW2 - 11, y + 5, 3, 2);
-              }
+              } else if (chk.ok) pixelBubble2(ctx3, x + TW2 - 8, y + 8, 3.5, { tone: "green", iris: false });
               if (!st.workshop.seen[rc.id] && !owned) {
                 pixelBubbleTag(ctx3, x + 3, y + 3, "NEW");
               }
@@ -124704,10 +125713,8 @@ void main() {
           ctx3.restore();
           if (maxScroll > 0) {
             const k = this.scroll / maxScroll, bh = Math.max(20, area.h * (area.h / (rows * (TH2 + gap))));
-            ctx3.fillStyle = "rgba(12,58,82,0.2)";
-            ctx3.fillRect(R8.x + R8.w - 6, area.y, 3, area.h);
-            ctx3.fillStyle = "#2fb8e8";
-            ctx3.fillRect(R8.x + R8.w - 6, Math.round(area.y + (area.h - bh) * k), 3, Math.round(bh));
+            pixelRoundFill(ctx3, R8.x + R8.w - 6, area.y, 3, area.h, "pill", "rgba(12,58,82,0.2)");
+            pixelRoundFill(ctx3, R8.x + R8.w - 6, Math.round(area.y + (area.h - bh) * k), 3, Math.round(bh), "pill", "#2fb8e8");
           }
           if (!list.length) drawText(ctx3, "Nothing here yet!", R8.x + R8.w / 2, R8.y + R8.h / 2, { font: "big", align: "center", color: INK_SOFT6 });
         }
@@ -124759,8 +125766,7 @@ void main() {
           for (let i = 0; i < n2; i++) {
             const x = R8.x + 10 + i * (sw + 6), y = R8.y + 16, h = R8.h - 22;
             const e = W11.queue[i];
-            ctx3.fillStyle = "rgba(255,255,255,0.12)";
-            ctx3.fillRect(x, y, sw, h);
+            pixelRoundFill(ctx3, x, y, sw, h, 6, "rgba(255,255,255,0.12)");
             if (!e) {
               drawText(ctx3, "empty bench", x + sw / 2, y + h / 2 - 3, { font: "small", align: "center", color: "rgba(191,234,255,0.6)" });
               continue;
@@ -124781,12 +125787,7 @@ void main() {
             const roomy = sw >= 190, bw0 = sw - (roomy ? 152 : 100);
             while (measureText(nm, "small") > bw0 && nm.length > 3) nm = nm.slice(0, -1);
             drawText(ctx3, nm, x + 44, y + 4, { font: "small", color: "#ffffff" });
-            ctx3.fillStyle = "#0a2440";
-            ctx3.fillRect(x + 44, y + 15, bw0, 7);
-            ctx3.fillStyle = "#ffb43c";
-            ctx3.fillRect(x + 45, y + 16, Math.round((bw0 - 2) * k), 5);
-            ctx3.fillStyle = "#ffe8b0";
-            ctx3.fillRect(x + 45, y + 16, Math.round((bw0 - 2) * k), 1);
+            drawAeroBar(ctx3, x + 44, y + 15, bw0, 7, k, { color: "#ffb43c", back: "#0a2440" });
             drawText(ctx3, fmtT(rem), x + 44, y + 25, { font: "small", color: "#bfeaff" });
             const cost = wsRushCost(e);
             const gc = wsSkipCost(e);
@@ -124822,12 +125823,7 @@ void main() {
           y += measureText(rc.name, "big", 2) <= w ? 22 : 13;
           const rn = RARITY[rc.rarity]?.name || "";
           const tagC = rc.rarity === "common" || !rc.rarity ? "#8496aa" : col, tagW = measureText(rn, "small") + 10;
-          ctx3.fillStyle = shade(tagC, -0.5);
-          ctx3.fillRect(x - 1, y - 1, tagW + 2, 13);
-          ctx3.fillStyle = tagC;
-          ctx3.fillRect(x, y, tagW, 11);
-          ctx3.fillStyle = mix(tagC, "#ffffff", 0.45);
-          ctx3.fillRect(x, y, tagW, 1);
+          pixelRect(ctx3, x - 1, y - 1, tagW + 2, 13, "pill", tagC, { outline: shade(tagC, -0.5), hi: mix(tagC, "#ffffff", 0.45) });
           drawText(ctx3, rn.toUpperCase(), x + 5, y + 3, { font: "small", color: "#ffffff", shadow: shade(tagC, -0.6) });
           if (rc.time) drawText(ctx3, `${fmtT(rc.time)} craft`, x + w, y + 2, { font: "normal", align: "right", color: INK_SOFT6 });
           y += 16;
@@ -124902,16 +125898,14 @@ void main() {
               if (ic) ctx3.drawImage(ic, x, y - 1);
               drawText(ctx3, k.label, x + 13, y, { font: "small", color: INK_SOFT6 });
               const bx = x + 70, bw = w - 116;
-              ctx3.fillStyle = "#d4e6f2";
-              ctx3.fillRect(bx, y + 1, bw, 6);
-              if (v2 !== null) {
-                ctx3.fillStyle = "#8ae84a";
-                ctx3.fillRect(bx, y + 1, Math.round(bw * kk(v2)), 6);
+              pixelRoundFill(ctx3, bx, y + 1, bw, 6, "pill", "#d4e6f2");
+              if (v2 !== null) pixelRoundFill(ctx3, bx, y + 1, Math.max(4, Math.round(bw * kk(v2))), 6, "pill", "#8ae84a");
+              const fv = Math.max(4, Math.round(bw * kk(v)));
+              pixelRoundFill(ctx3, bx, y + 1, fv, 6, "pill", "#2fb8e8");
+              if (fv > 6) {
+                ctx3.fillStyle = "rgba(255,255,255,0.6)";
+                ctx3.fillRect(bx + 2, y + 2, fv - 4, 1);
               }
-              ctx3.fillStyle = "#2fb8e8";
-              ctx3.fillRect(bx, y + 1, Math.round(bw * kk(v)), 6);
-              ctx3.fillStyle = "rgba(255,255,255,0.6)";
-              ctx3.fillRect(bx, y + 1, Math.round(bw * kk(v)), 2);
               if (ve !== null) {
                 ctx3.fillStyle = "#ff5a3a";
                 ctx3.fillRect(bx + Math.round(bw * kk(ve)) - 1, y - 1, 2, 10);
@@ -124924,8 +125918,7 @@ void main() {
             if (perk && PERKS[perk]) {
               y += 2;
               const p = PERKS[perk];
-              ctx3.fillStyle = "#fff2c8";
-              ctx3.fillRect(x, y - 2, w, 22);
+              pixelRoundFill(ctx3, x, y - 2, w, 22, 6, "#fff2c8");
               drawText(ctx3, `PERK: ${p.name}`, x + 4, y, { font: "small", color: "#a8680e" });
               drawText(ctx3, wrapText(p.desc, w - 8, "small")[0] || "", x + 4, y + 9, { font: "small", color: INK16 });
               y += 24;
@@ -124956,8 +125949,7 @@ void main() {
                 cx = x;
                 y += 13;
               }
-              ctx3.fillStyle = "#d8f5c8";
-              ctx3.fillRect(cx, y, cw, 11);
+              pixelRoundFill(ctx3, cx, y, cw, 11, "pill", "#d8f5c8");
               drawText(ctx3, c, cx + 5, y + 3, { font: "small", color: OK2 });
               cx += cw + 4;
             }
@@ -129960,9 +130952,7 @@ ${hearts} ${status}
           const a = clamp012(this.winAnim * 1.6);
           if (a < 1) ctx3.globalAlpha = a;
           const d = this.winDims();
-          ctx3.fillStyle = "rgba(6,40,80,0.22)";
-          ctx3.fillRect(r.x + 4, r.y + off + r.h, r.w - 4, 3);
-          ctx3.fillRect(r.x + r.w, r.y + off + 6, 3, r.h - 3);
+          pixelShadow(ctx3, r.x, r.y + off, r.w, r.h, 3, 3, { r: 7, alpha: 0.22, color: "#062850" });
           drawAeroSurface(ctx3, r.x, r.y + off, r.w, r.h, { tone: "sky", r: 7, gloss: 0.7, glossH: FRAME.lid + 1, curve: 2, rim: 0.85, glow: 0.6, streak: true });
           const ir = this.winInner();
           const cam = this.winCamera();
@@ -130076,8 +131066,7 @@ ${hearts} ${status}
           const jig = pour ? Math.round(Math.sin(this.t * 48) * 1.5) : 0;
           const bob = pour ? 0 : Math.sin(this.t * 3) * 1;
           const x = sc.x + 3 + jig, y = sc.y - h - 4 + bob;
-          ctx3.fillStyle = "rgba(4,30,60,0.18)";
-          ctx3.fillRect(Math.round(x + 2), Math.round(y + h + 1), Math.round(w - 4), 2);
+          pixelRoundFill(ctx3, Math.round(x + 2), Math.round(y + h), Math.round(w - 4), 3, "pill", "rgba(4,30,60,0.18)");
           ctx3.drawImage(s, Math.round(x * 2) / 2, Math.round(y * 2) / 2, w, h);
           if (pour && rng.chance(0.5)) {
             const F3 = FOODS[this.foodType];
@@ -130096,8 +131085,7 @@ ${hearts} ${status}
         drawTile(ctx3, x, y, D2, tint, o = {}) {
           const hov = o.hover ? 1 : 0, on = !!o.on;
           const lift = hov ? -2 : on ? 1 : 0;
-          ctx3.fillStyle = rgba(shade(tint, -0.7), 0.4);
-          ctx3.fillRect(Math.round(x + 3), Math.round(y + D2 + 1), Math.round(D2 - 6), 2);
+          pixelRoundFill(ctx3, Math.round(x + 3), Math.round(y + D2), Math.round(D2 - 6), 3, "pill", rgba(shade(tint, -0.7), 0.4));
           if (hov || on) drawAeroGlow(ctx3, x + D2 / 2, y + D2 / 2 + lift, Math.round(D2 * 0.8), mix(tint, "#ffffff", 0.5), on ? 0.55 : 0.45);
           ctx3.drawImage(this.tileTex(D2, tint, hov || on), Math.round(x), Math.round(y + lift));
           return lift;
@@ -130130,8 +131118,7 @@ ${hearts} ${status}
           const L4 = this.fullLayout();
           const { k, plate: p, font } = L4;
           const R8 = Math.round;
-          ctx3.fillStyle = "rgba(3,38,74,0.2)";
-          ctx3.fillRect(p.x + 6, p.y + p.h + 1, p.w - 12, R8(2 * k));
+          pixelShadow(ctx3, p.x, p.y, p.w, p.h, 0, R8(2 * k), { r: R8(9 * k), alpha: 0.2, color: "#03264a" });
           drawAeroSurface(ctx3, p.x, p.y, p.w, p.h, { top: "#d4f8ff", mid: "#48bcf0", bot: "#1270c0", a: [0.96, 0.98], edge: "#0b4a8a", r: R8(9 * k), gloss: 0.6, glossH: R8(p.h * 0.42), curve: R8(2 * k), rim: 0.9, glow: 0.7, glowColor: "#8ff6ff", depth: 2, bubbles: 2, seed: 11, streak: true });
           const nameCx = p.x + R8(7 * k) + p.nameW / 2;
           drawAeroSurface(ctx3, p.x + R8(5 * k), L4.wells[0].y, p.nameW + R8(4 * k), L4.wells[0].h, { tone: "deep", r: R8(5 * k), inset: true, gloss: 0.25, rim: 0.5, glow: 0.4, glowColor: "#3ab0ff" });
@@ -130188,8 +131175,7 @@ ${hearts} ${status}
         drawDock(ctx3, dock, L4) {
           if (!dock.length) return;
           const D2 = L4.dock, R8 = Math.round, kd = D2.kd;
-          ctx3.fillStyle = "rgba(3,38,74,0.22)";
-          ctx3.fillRect(D2.x + 6, D2.y + D2.h + 1, D2.w - 12, R8(3 * kd));
+          pixelShadow(ctx3, D2.x, D2.y, D2.w, D2.h, 0, R8(3 * kd), { r: R8(9 * kd), alpha: 0.22, color: "#03264a" });
           drawAeroSurface(ctx3, D2.x, D2.y, D2.w, D2.h, { top: "#d4f8ff", mid: "#48bcf0", bot: "#1270c0", a: [0.95, 0.98], edge: "#0b4a8a", r: R8(9 * kd), gloss: 0.45, glossH: R8(16 * kd), curve: R8(2 * kd), rim: 0.9, glow: 0.7, glowColor: "#8ff6ff", depth: 2, bubbles: 3, seed: 23 });
           const spare = D2.ty - D2.y;
           if (spare > 26) {
@@ -130216,8 +131202,7 @@ ${hearts} ${status}
         drawFeedPanel(ctx3) {
           var _a6;
           const r = this.feedPanelRect(), R8 = Math.round, kd = r.kd;
-          ctx3.fillStyle = "rgba(3,38,74,0.2)";
-          ctx3.fillRect(r.x + 6, r.y + r.h + 1, r.w - 12, R8(3 * kd));
+          pixelShadow(ctx3, r.x, r.y, r.w, r.h, 0, R8(3 * kd), { r: R8(9 * kd), alpha: 0.2, color: "#03264a" });
           drawAeroSurface(ctx3, r.x, r.y, r.w, r.h, { tone: "frost", r: R8(9 * kd), gloss: 0.5, glossH: R8(12 * kd), rim: 0.9, glow: 0.5, depth: 2, bubbles: 2, seed: 31 });
           const fb = this.fullButtons().find((b) => b.id === "feed");
           if (fb) {
@@ -131877,12 +132862,9 @@ ${hearts} ${status}
             if (m) ctx3.drawImage(m, Math.round(cx + Math.cos(a) * rr4 - m.width / 2), Math.round(cy + Math.sin(a) * rr4 - m.height / 2));
           } else if (kind2 === "key") {
             const w = 30, h = 13, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2 + (Math.sin(t * 8) > 0.6 ? 1 : 0));
-            ctx3.fillStyle = ink;
-            ctx3.fillRect(x, y + 1, w, h);
-            ctx3.fillStyle = "#ffffff";
-            ctx3.fillRect(x + 1, y, w - 2, h - 1);
-            ctx3.fillStyle = "#d8eefa";
-            ctx3.fillRect(x + 1, y + h - 4, w - 2, 3);
+            pixelRoundFill(ctx3, x, y + 1, w, h, 4, ink);
+            pixelRoundFill(ctx3, x + 1, y, w - 2, h - 1, 3, "#ffffff");
+            pixelRoundFill(ctx3, x + 2, y + h - 4, w - 4, 3, 2, "#d8eefa");
             drawText(ctx3, "SPACE", cx, y + 3, { font: "small", align: "center", color: ink });
             if (Math.sin(t * 8) > 0.6) drawSparkle?.(ctx3, x + w - 2, y, 2, 1, "#7ff0ff");
           } else if (kind2 === "move") {
@@ -131928,18 +132910,11 @@ ${hearts} ${status}
           const d = Math.round(2 * k);
           for (let q = 0; q < n2; q++) {
             const x = x0 + q * gap;
-            if (q < i) {
-              ctx3.fillStyle = "#5ad84a";
-              ctx3.fillRect(x - d, y - d, d * 2 + 1, d * 2 + 1);
-              ctx3.fillStyle = "#d8ffc0";
-              ctx3.fillRect(x - d + 1, y - d, d, 1);
-            } else if (q === i) {
+            if (q < i) pixelBubble2(ctx3, x + 0.5, y + 0.5, d + 0.5, { tone: "green", iris: false });
+            else if (q === i) {
               const p = 1 + Math.round(Math.abs(Math.sin(this.dotAnim * 4)));
               drawGlossOrb?.(ctx3, x, y, (3 + p * 0.5) * k, "#2fd3e8");
-            } else {
-              ctx3.fillStyle = "rgba(19,48,78,0.25)";
-              ctx3.fillRect(x - 1, y - 1, 3, 3);
-            }
+            } else pixelRoundFill(ctx3, x - 1, y - 1, 3, 3, "pill", "rgba(19,48,78,0.25)");
           }
           ctx3.restore();
         }
@@ -132547,8 +133522,7 @@ ${hearts} ${status}
           const t = this.time;
           const a0 = ctx3.globalAlpha;
           ctx3.globalAlpha = a0 * clamp(this.show * 1.4, 0, 1);
-          ctx3.fillStyle = rgba("#03264a", 0.18);
-          ctx3.fillRect(tr.x + 8, tr.y + tr.h, tr.w - 16, R7(2 * k));
+          pixelShadow(ctx3, tr.x, tr.y, tr.w, tr.h, 0, R7(2 * k), { r: R7(tr.h * 0.46), alpha: 0.18, color: "#03264a" });
           ctx3.drawImage(aeroCached(`hudtray|${tr.w}|${tr.h}`, () => aeroSurface(tr.w, tr.h, {
             top: "#d4f8ff",
             mid: "#48bcf0",
@@ -132606,9 +133580,8 @@ ${hearts} ${status}
               ctx3.drawImage(img, R7(cx - ox * sx2), R7(cy - oy * sy2 + dy * sy2), w, h);
             }
           };
-          ctx3.fillStyle = rgba("#03264a", 0.16 + hov * 0.06);
           const sw = R7(B2 * (0.62 - hov * 0.1));
-          ctx3.fillRect(R7(it2.x + B2 / 2 - sw / 2), R7(it2.y + B2 + 1), sw, R7(2 * k));
+          pixelRoundFill(ctx3, R7(it2.x + B2 / 2 - sw / 2), R7(it2.y + B2), sw, Math.max(3, R7(3 * k)), "pill", rgba("#03264a", 0.16 + hov * 0.06));
           const lock = this.locked(it2);
           draw(tile2(B2, lock ? "#7d8eae" : it2.tint, !lock && (hov > 0.5 || active)));
           const aPrev = ctx3.globalAlpha;
@@ -132644,8 +133617,7 @@ ${hearts} ${status}
           }
           if (active) {
             drawAeroGlow(ctx3, it2.x + B2 / 2, it2.y + B2 + R7(4 * k), R7(7 * k), "#ffffff", 0.9);
-            ctx3.fillStyle = "#ffffff";
-            ctx3.fillRect(R7(it2.x + B2 / 2 - 3 * k), R7(it2.y + B2 + 3 * k), R7(6 * k), Math.max(1, R7(k)));
+            pixelRoundFill(ctx3, R7(it2.x + B2 / 2 - 4 * k), R7(it2.y + B2 + 3 * k), R7(8 * k), Math.max(2, R7(2 * k)), "pill", "#ffffff");
           }
           if (!calm && hov > 0.3) {
             for (let i = 0; i < 3; i++) {
@@ -132675,8 +133647,7 @@ ${hearts} ${status}
           const padX = R7(7 * k);
           const lw = padX + tw + (lock ? R7(3 * k) : R7(5 * k) + kw + R7(4 * k));
           const x0 = clamp(cx - R7(lw / 2), 4, this.W - lw - 4);
-          ctx3.fillStyle = rgba("#03264a", 0.18);
-          ctx3.fillRect(x0 + 6, y + lh, lw - 12, 2);
+          pixelShadow(ctx3, x0, y, lw, lh, 0, 2, { r: "pill", alpha: 0.18, color: "#03264a" });
           ctx3.drawImage(aeroCached(`hudlbl|${lw}|${lh}`, () => aeroSurface(lw, lh, { tone: "white", r: "pill", gloss: 0.7, glossH: R7(lh * 0.45), curve: 1, rim: 0.85, glow: 0.5, sparkle: 1 })), x0, y);
           drawText(ctx3, text, x0 + padX, y + R7((lh - capH(font)) / 2), { font, color: lock ? "#5a4a8a" : AERO.ink, shadow: "#ffffff" });
           if (!lock) keycap(ctx3, x0 + padX + tw + R7(5 * k), y + R7((lh - kh) / 2), it2.key, kf);
@@ -132693,8 +133664,7 @@ ${hearts} ${status}
           const a0 = ctx3.globalAlpha;
           const calm = !!g.state.settings?.reducedMotion;
           ctx3.globalAlpha = a0 * clamp(this.show * 1.4, 0, 1);
-          ctx3.fillStyle = rgba("#03264a", 0.18);
-          ctx3.fillRect(G.x + 8, G.y + G.h, G.w - 16, R7(2 * k));
+          pixelShadow(ctx3, G.x, G.y, G.w, G.h, 0, R7(2 * k), { r: "pill", alpha: 0.18, color: "#03264a" });
           ctx3.drawImage(aeroCached(`hudgear|${G.w}|${G.h}`, () => aeroSurface(G.w, G.h, {
             top: "#ffffff",
             mid: "#dff4fd",
@@ -132796,8 +133766,7 @@ ${hearts} ${status}
           this.chip = { x, y, w, h };
           const ch = this.chipHov;
           if (ch > 0.05) drawAeroGlow(ctx3, x + w / 2, y + h / 2, R7(w * 0.6), "#ffffff", 0.4 * ch);
-          ctx3.fillStyle = rgba("#03264a", 0.14);
-          ctx3.fillRect(x + 8, y + h, w - 16, R7(2 * k));
+          pixelShadow(ctx3, x, y, w, h, 0, R7(2 * k), { r: "pill", alpha: 0.14, color: "#03264a" });
           ctx3.drawImage(aeroCached(`hudchip|${w}|${h}|${this.chipHover ? 1 : 0}`, () => aeroSurface(w, h, {
             tone: this.chipHover ? "white" : "frost",
             r: "pill",
@@ -133141,6 +134110,1306 @@ ${hearts} ${status}
     }
   });
 
+  // src/game/menuscene.js
+  function gullModel(phase) {
+    const m = new VoxelModel(15, 9, 27);
+    const W11 = m.color("#ffffff", { spec: 0.4 }), G = m.color("#c8d6e4", { spec: 0.3 }), K2 = m.color("#2a3442"), O = m.color("#ffb12a", { spec: 0.6 });
+    m.ellipsoid(7, 4, 13, 5.5, 2.2, 2.2, W11);
+    m.ellipsoid(11.5, 5, 13, 2.2, 2, 1.8, W11);
+    m.box(13, 4, 13, 14, 5, 13, O);
+    m.set(12, 6, 12, K2);
+    m.set(12, 6, 14, K2);
+    m.box(1, 4, 12, 2, 5, 14, G);
+    const wy = [3, 0, -2][phase];
+    for (let side = -1; side <= 1; side += 2) {
+      for (let k = 1; k <= 12; k++) {
+        const z = 13 + side * (2 + k);
+        const y = Math.round(4 + wy * k / 6 + (phase === 0 ? 0 : 0));
+        const x0 = 5 + Math.round(k * 0.15), x1 = x0 + Math.max(1, 4 - Math.floor(k / 4));
+        for (let x = x0; x <= x1; x++) if (y >= 0 && y < 9) m.set(x, y, z, k > 9 ? K2 : G);
+      }
+    }
+    return m;
+  }
+  function createMenuScene(o = {}) {
+    return new MenuScene(o);
+  }
+  var DEG12, add33, sub33, scl32, dot33, mix33, norm34, hexLin2, BOAT_YAW, ISLAND_AT, ISLAND2_AT, BOBBER2, GROUPER_AT, GROUPER_WU, SPRITE_YAW, MENU_SUN, STAND_GUESS, CAST, JUMP_IDS, CAM_OPEN, CAM_REST, CAM_DIVE, CAM_SKY, MenuScene;
+  var init_menuscene = __esm({
+    "src/game/menuscene.js"() {
+      init_canvas();
+      init_math();
+      init_rng();
+      init_voxel();
+      init_voxgl();
+      init_character();
+      init_seal();
+      init_boatmodels();
+      init_fishrig();
+      init_spritecache();
+      init_fishart();
+      init_species();
+      init_watersim();
+      init_intro3d();
+      DEG12 = Math.PI / 180;
+      add33 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+      sub33 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+      scl32 = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+      dot33 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      mix33 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+      norm34 = (v) => {
+        const l = Math.hypot(v[0], v[1], v[2]) || 1;
+        return [v[0] / l, v[1] / l, v[2] / l];
+      };
+      hexLin2 = (h) => {
+        const v = parseInt(h.replace("#", ""), 16);
+        return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255].map((c) => c * c);
+      };
+      BOAT_YAW = 1.36;
+      ISLAND_AT = [1150, 0, -5200];
+      ISLAND2_AT = [-3900, 0, -8600];
+      BOBBER2 = [118, 0, -128];
+      GROUPER_AT = [-24, 1.2, -44];
+      GROUPER_WU = 5.5;
+      SPRITE_YAW = 215;
+      MENU_SUN = norm34([-0.62, 0.62, -0.48]);
+      STAND_GUESS = [0, 8, 0];
+      CAST = { period: 15, reel: 11.2, cast: 12.6, land: 13.5 };
+      JUMP_IDS = ["honk", "koi", "parrot", "betta", "gourami", "zebrafish", "puffer"];
+      CAM_OPEN = [-62, 18, 250, -30, 30, -300, 44];
+      CAM_REST = [-58, 27, 112, 14, 9, -160, 38];
+      CAM_DIVE = [86, 18, -78, 118, -1, -128, 44];
+      CAM_SKY = [30, 150, -520, 120, 210, -2600, 50];
+      MenuScene = class {
+        constructor(o = {}) {
+          this.o = o;
+          this.look = o.look || null;
+          this.A = {};
+          this.ready = false;
+          this.bootT = 0;
+          this.rng = new RNG(35);
+          const D2 = o.dev || {};
+          this.cfg = { yaw: D2.yaw ?? SPRITE_YAW, rest: D2.rest || CAM_REST, bobber: D2.bobber || BOBBER2, sun: D2.sun ? norm34(D2.sun) : MENU_SUN, grouper: D2.grouper || GROUPER_AT };
+          this.resize(o.W || 960, o.H || 540);
+          this.tasks = this.buildTasks();
+          this.total = this.tasks.length;
+        }
+        get gl() {
+          return !!this.E;
+        }
+        resize(W11, H8) {
+          W11 = Math.max(64, Math.round(W11));
+          H8 = Math.max(64, Math.round(H8));
+          if (W11 === this.W && H8 === this.H) return;
+          this.W = W11;
+          this.H = H8;
+          this.u = H8 / 540;
+          if (this.E) this.E.resize(W11, H8);
+          this.atlasC || (this.atlasC = makeCanvas(2048, 1024));
+          this.atlasG || (this.atlasG = ctxOf(this.atlasC));
+          this.spriteS = null;
+        }
+        // ---------------------------------------------------------------------------------- progressive assets
+        buildTasks() {
+          const out = [];
+          const add11 = (name, fn) => out.push({ name, fn });
+          add11("gl", () => {
+            this.E = createVoxGL(this.W, this.H, { lowPower: !!this.o.lowPower });
+            if (this.E?.software && !this.o.lowPower && !this.o.hq) {
+              this.E.dispose();
+              this.E = createVoxGL(this.W, this.H, { lowPower: true });
+            }
+          });
+          add11("island", () => this.buildIsland());
+          add11("props", () => this.buildProps());
+          add11("boat", () => this.buildBoat());
+          add11("bits", () => this.buildBits());
+          add11("fish", () => this.buildFish());
+          add11("grouper", () => {
+            try {
+              warmGrouper(64, ["idle"]);
+            } catch (e) {
+            }
+          });
+          add11("grouper2", () => {
+            try {
+              warmGrouper(64, ["wave", "look"]);
+            } catch (e) {
+            }
+          });
+          add11("char", () => this.warmCharacter());
+          add11("fishwarm", () => this.warmFish());
+          return out;
+        }
+        // Spend about budgetMs on assets; returns the progress 0..1.
+        build(budgetMs3 = 12) {
+          const t02 = performance.now();
+          while (this.tasks.length && performance.now() - t02 < budgetMs3) {
+            const job = this.tasks[0];
+            let again = false;
+            try {
+              again = job.fn() === "again";
+            } catch (e) {
+              console.warn("menu scene asset " + job.name, e);
+            }
+            if (!again) this.tasks.shift();
+            else if (performance.now() - t02 > budgetMs3 * 0.6) break;
+          }
+          if (!this.tasks.length) this.ready = true;
+          return this.progress();
+        }
+        progress() {
+          return this.ready ? 1 : clamp012(1 - this.tasks.length / Math.max(1, this.total) + (this.tasks[0]?.name === "char" ? clamp012((this.warmN || 0) / 30) * 0.08 : 0));
+        }
+        mesh(model, o) {
+          return this.E ? this.E.mesh(model, o) : null;
+        }
+        buildIsland() {
+          if (!this.E) return;
+          const I = islandModel2();
+          const { NX: NX3, NZ: NZ3, NY: NY3, vox } = ISLE;
+          this.isle = I;
+          this.A.isle = this.mesh(I.m, { scale: vox, origin: [NX3 / 2, 0, NZ3 / 2] });
+          this.E.heightmap(I.hmap, NX3, NZ3, [ISLAND_AT[0] - NX3 / 2 * vox, ISLAND_AT[2] - NZ3 / 2 * vox, NX3 * vox, NZ3 * vox], [NY3 * vox, 64]);
+        }
+        islePoint(at, xf, zf, s = 1) {
+          const { NX: NX3, NZ: NZ3, vox } = ISLE;
+          const x = Math.floor(xf * NX3), z = Math.floor(zf * NZ3);
+          const h = Math.max(0, this.isle?.at(x, z) ?? 0);
+          return [at[0] + (x - NX3 / 2) * vox * s, (h - ISLE.sink) * vox * s, at[2] + (z - NZ3 / 2) * vox * s];
+        }
+        buildProps() {
+          if (!this.E) return;
+          const P7 = this.A.props = { turbines: [], clouds: [] };
+          P7.tower = this.mesh(turbineModel(), { scale: 3.2, origin: [5.5, 0, 5.5] });
+          P7.rotor = this.mesh(rotorModel(), { scale: 3.2, origin: [30, 30, 2.5] });
+          for (const [xf, zf, s] of [[0.66, 0.36, 1.15], [0.75, 0.43, 1.1], [0.84, 0.5, 1.05], [0.4, 0.4, 1.05], [0.5, 0.62, 1], [0.58, 0.24, 0.95], [0.3, 0.6, 0.9]]) {
+            P7.turbines.push({ p: this.islePoint(ISLAND_AT, xf, zf), s, ph: xf * 7, yaw: 0.25 });
+          }
+          for (const [xf, zf] of [[0.62, 0.4], [0.45, 0.45], [0.75, 0.5]]) P7.turbines.push({ p: this.islePoint(ISLAND2_AT, xf, zf, 0.7), s: 0.8, ph: xf * 5, yaw: 0.25 });
+          P7.city = this.mesh(cityModel(), { scale: 3.4, origin: [22, 0, 22] });
+          P7.cityAt = this.islePoint(ISLAND_AT, 0.22, 0.5);
+          P7.globe = this.mesh(globeModel2(), { scale: 12, origin: [23.5, 23.5, 23.5] });
+          P7.globeAt = [-3600, 1500, -9800];
+          const cloudMeshes = [1, 2, 3, 4].map((s) => this.mesh(cloudModel2(s), { scale: 34, origin: [22, 0, 13] }));
+          const r = new RNG(135);
+          for (let i = 0; i < 14; i++) P7.clouds.push({ mesh: cloudMeshes[i % 4], p: [r.float(-9e3, 9e3), r.float(600, 2600), r.float(-14e3, -5600)], s: r.float(0.8, 1.6), yaw: r.float(-0.6, 0.6), v: r.float(18, 40) });
+          this.A.gulls = [0, 1, 2].map((ph) => this.mesh(gullModel(ph), { scale: 0.55, origin: [7, 4, 13] }));
+        }
+        buildBoat() {
+          if (!this.E) return;
+          const st = this.o.boat || {};
+          let T0 = null;
+          try {
+            T0 = buildBoatModel(st.tier | 0, null, null, st.parts || null);
+          } catch (e) {
+            try {
+              T0 = buildBoatModel(0, null, null, null);
+            } catch (e2) {
+              T0 = null;
+            }
+          }
+          if (!T0) return;
+          const piv = [T0.pivot[0], T0.wl ?? T0.pivot[1], T0.zc + 0.5];
+          const stand = T0.A?.stand || [T0.pivot[0] - 6, (T0.wl ?? 3) + 4, T0.zc];
+          this.A.boat = { mesh: this.mesh(T0.m, { origin: piv }), stand: sub33([stand[0] + 0.5, stand[1], stand[2] + 0.5], piv), T: T0 };
+        }
+        buildBits() {
+          if (!this.E) return;
+          this.A.bobber = this.mesh(bobberModel(), { scale: 0.6, origin: [4.5, 4, 4.5] });
+        }
+        buildFish() {
+          const make = (id2, len) => {
+            const sp = SPECIES_BY_ID?.[id2];
+            if (!sp) return null;
+            try {
+              const c = compiled(sp.look, null, sp.id);
+              if (c.kind === "chain") return null;
+              const g = rigGeom(c, { sw: 0, angle: 0, scale: 1, inflate: 0, still: true });
+              return { sp, c, gw: Math.max(8, g.w || 30), gh: Math.max(6, g.h || 20), len };
+            } catch (e) {
+              return null;
+            }
+          };
+          this.fish = JUMP_IDS.map((id2) => make(id2, id2 === "zebrafish" ? 7 : id2 === "koi" ? 13 : 10)).filter(Boolean);
+        }
+        // the angler's frames: the back view (idle + cast) at the sprite level this frame size needs, plus the swoop views
+        anglerLevel() {
+          if (this.spriteS) return this.spriteS;
+          const levels = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3];
+          const d = Math.hypot(this.cfg.rest[0] - STAND_GUESS[0], this.cfg.rest[1] - STAND_GUESS[1], this.cfg.rest[2] - STAND_GUESS[2]);
+          const want = this.H / 2 / Math.tan(this.cfg.rest[6] * DEG12 / 2) / d / 3.2;
+          let s = levels[levels.length - 1];
+          for (const l of levels) if (l >= want * 0.92) {
+            s = l;
+            break;
+          }
+          return this.spriteS = s;
+        }
+        warmCharacter() {
+          if (typeof warmCharacter !== "function") return void 0;
+          this.warmN = (this.warmN || 0) + 1;
+          const s = this.anglerLevel();
+          let done = true;
+          try {
+            done = warmCharacter(this.look, { poses: ["cast", "reel"], scale: s, yaw: this.cfg.yaw, ms: 8 });
+          } catch (e) {
+            done = true;
+          }
+          return !done && this.warmN < 400 ? "again" : void 0;
+        }
+        warmFish() {
+          if (!this.fish?.length) return void 0;
+          this.fishWarm = (this.fishWarm || 0) + 1;
+          const g = this.scratch || (this.scratch = ctxOf(makeCanvas(8, 8)));
+          const p0 = rigStats().pending;
+          for (const f of this.fish) for (const S15 of this.fishLevels(f)) {
+            try {
+              drawFishRig(g, f.c, { x: 4, y: 4, angle: 0, scale: S15, turn: 1, speed01: 0.6, time: 0, swimPhase: 0.2, tailPhase: 0.2, pri: 3, yawBase: 0, noCull: true });
+            } catch (e) {
+            }
+          }
+          return rigStats().pending !== p0 && this.fishWarm < 600 ? "again" : void 0;
+        }
+        fishLevels(f) {
+          const ppu = this.H / 2 / Math.tan(41 * DEG12 / 2);
+          return [140, 230].map((d) => this.quantS(Math.min(f.len * ppu / d, 520) / f.gw));
+        }
+        quantS(s) {
+          return Math.pow(1.25, Math.round(Math.log(Math.max(0.05, s)) / Math.log(1.25)));
+        }
+        // ---------------------------------------------------------------------------------- atlas
+        atlasBegin() {
+          const g = this.atlasG;
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.clearRect(0, 0, this.atlasC.width, this.atlasUsed || this.atlasC.height);
+          g.imageSmoothingEnabled = false;
+          this.ax = 0;
+          this.ay = 0;
+          this.ashelf = 0;
+          this.atlasUsed = 0;
+        }
+        atlasCell(w, h) {
+          w = Math.ceil(w) + 2;
+          h = Math.ceil(h) + 2;
+          const AW = this.atlasC.width, AH = this.atlasC.height;
+          if (w > AW || h > AH) return null;
+          if (this.ax + w > AW) {
+            this.ax = 0;
+            this.ay += this.ashelf;
+            this.ashelf = 0;
+          }
+          if (this.ay + h > AH) return null;
+          const c = { x: this.ax + 1, y: this.ay + 1, w: w - 2, h: h - 2 };
+          this.ax += w;
+          this.ashelf = Math.max(this.ashelf, h);
+          this.atlasUsed = Math.max(this.atlasUsed, this.ay + h);
+          return c;
+        }
+        uvOf(c) {
+          const AW = this.atlasC.width, AH = this.atlasC.height;
+          return [c.x / AW, c.y / AH, (c.x + c.w) / AW, (c.y + c.h) / AH];
+        }
+        // ---------------------------------------------------------------------------------- the world in time
+        swell(x, z, t) {
+          try {
+            return swellAt(x, z, t, SWELLS.calm);
+          } catch (e) {
+            return { h: Math.sin(t * 1.6) * 0.5, dx: 0, dz: 0 };
+          }
+        }
+        seaColours() {
+          if (this.seaCol) return this.seaCol;
+          let P7 = null;
+          try {
+            P7 = waterPalette("oscean", 1);
+          } catch (e) {
+            P7 = null;
+          }
+          const L4 = (h, k = 1) => hexLin2(h).map((c) => c * k);
+          this.seaCol = P7 ? { skyTop: [0.03, 0.24, 0.8], skyHor: mix33(L4(P7.horizon), [0.7, 0.9, 1], 0.55), deep: L4(P7.deep, 0.55), shallow: mix33(L4(P7.surface, 0.7), [0.04, 0.5, 0.6], 0.5) } : { skyTop: [0.03, 0.24, 0.8], skyHor: [0.7, 0.9, 1], deep: [0, 0.12, 0.34], shallow: [0.04, 0.5, 0.6] };
+          return this.seaCol;
+        }
+        boatMatrix(t) {
+          const s0 = this.swell(0, 0, t), sx2 = this.swell(10, 0, t), sz = this.swell(0, 10, t);
+          const roll = Math.atan2(sx2.h - s0.h, 10) * 0.9 + Math.sin(t * 1.1) * 0.022;
+          const pitch = -Math.atan2(sz.h - s0.h, 10) * 0.9 + Math.sin(t * 0.8 + 1) * 0.012;
+          return M4.model([s0.dx * 0.4, s0.h * 0.7 - 0.6, s0.dz * 0.4], { yaw: BOAT_YAW, roll: pitch, pitch: roll });
+        }
+        // the recast cycle: 'idle' with the line out; reel the bobber in; 'cast' it out again
+        // waiting = the end of the cast held (rod out over the water); reel the bobber in; cast again
+        anglerPose(t) {
+          const c = (t % CAST.period + CAST.period) % CAST.period;
+          if (c >= CAST.reel && c < CAST.cast) return { pose: "reel", pt: c - CAST.reel, c };
+          if (c >= CAST.cast && c < CAST.cast + 0.75) return { pose: "cast", pt: c - CAST.cast, c };
+          return { pose: "cast", pt: 5, c };
+        }
+        bobberPos(t) {
+          const c = (t % CAST.period + CAST.period) % CAST.period;
+          const rod = this.rodTip || [6, 22, 0];
+          const sw = this.swell(this.cfg.bobber[0], this.cfg.bobber[2], t);
+          const rest = [this.cfg.bobber[0] + sw.dx * 0.4, sw.h * 0.8 + Math.sin(t * 3) * 0.2, this.cfg.bobber[2] + sw.dz * 0.4];
+          const nib = c > 6.2 && c < 7.4 ? Math.max(0, Math.sin((c - 6.2) * 11)) * 1.4 * (1 - (c - 6.2) / 1.2) : 0;
+          rest[1] -= nib;
+          if (c < CAST.reel) return rest;
+          if (c < CAST.cast) {
+            const k = ease.inOutQuad(clamp012((c - CAST.reel) / (CAST.cast - CAST.reel - 0.15)));
+            const near = [6, 1, -24];
+            const p = mix33(rest, near, Math.min(1, k * 1.25));
+            if (k > 0.8) return mix33(p, rod, (k - 0.8) / 0.2);
+            return p;
+          }
+          if (c < CAST.cast + 0.35) return rod;
+          if (c < CAST.land) {
+            const k = clamp012((c - CAST.cast - 0.35) / (CAST.land - CAST.cast - 0.35));
+            const p = mix33(rod, rest, ease.outQuad(k));
+            p[1] += Math.sin(k * Math.PI) * 26;
+            return p;
+          }
+          return rest;
+        }
+        splashTimes(t) {
+          const c = (t % CAST.period + CAST.period) % CAST.period, base = t - c;
+          return [base + CAST.land, base - CAST.period + CAST.land, base + 6.25, base + 6.82].filter((s) => t >= s && t - s < 1.6);
+        }
+        // leaping fish: deterministic events
+        jumpAt(k) {
+          const h1 = hash2(k, 1, 35), h2 = hash2(k, 2, 35), h311 = hash2(k, 3, 35);
+          const t02 = 3.2 + k * 5.6 + h1 * 2.2;
+          const x = lerp(-150, 210, h2), z = lerp(-300, -120, h311);
+          const dir = hash2(k, 4, 35) < 0.5 ? -1 : 1;
+          return { t0: t02, dur: 1.05 + h1 * 0.35, p0: [x, -1, z], p1: [x + dir * (34 + h2 * 18), -1, z + (h311 - 0.5) * 20], top: 15 + h311 * 12, f: this.fish?.[Math.floor(hash2(k, 5, 35) * (this.fish?.length || 1))] };
+        }
+        // the camera for scene time t
+        camera(t, o = {}) {
+          const k0 = ease.inOutCubic(clamp012(t / 7.5));
+          const row3 = CAM_OPEN.map((v, i) => lerp(v, this.cfg.rest[i], k0));
+          let eye2 = row3.slice(0, 3), target = row3.slice(3, 6), fov = row3[6];
+          const d = o.drift ?? 1;
+          eye2 = add33(eye2, [Math.sin(t * 0.11) * 5 * d, Math.sin(t * 0.17 + 1) * 1.6 * d, Math.sin(t * 0.07) * 4 * d - (o.push || 0) * 18]);
+          target = add33(target, [Math.sin(t * 0.09 + 2) * 6 * d, Math.sin(t * 0.13) * 2 * d, 0]);
+          target = add33(target, [Math.sin(t * 0.9) * 0.35 * d, Math.sin(t * 1.3 + 0.5) * 0.25 * d, 0]);
+          let roll = Math.sin(t * 0.21) * 0.6 * d;
+          const sk = o.swoop || 0;
+          if (sk > 0) {
+            const sky = o.swoopKind === "sky";
+            const end = sky ? CAM_SKY : CAM_DIVE;
+            const e = ease.inOutCubic(sk);
+            const mid = sky ? [6, 62, -10] : [10, 44, 40];
+            const a = mix33(eye2, mid, e), b = mix33(mid, end.slice(0, 3), e);
+            eye2 = mix33(a, b, e);
+            target = mix33(target, end.slice(3, 6), sky ? ease.inOutQuad(sk) : e);
+            fov = lerp(fov, end[6], e);
+            roll *= 1 - e;
+            roll += Math.sin(sk * Math.PI) * (sky ? -4 : 6);
+          }
+          return { eye: eye2, target, fov, roll: roll * DEG12, near: 1.5, far: 42e3 };
+        }
+        // ---------------------------------------------------------------------------------- draw
+        render(ctx3, t, o = {}) {
+          if (!this.ready) return false;
+          if (!this.E) {
+            this.drawFlat(ctx3, t);
+            return true;
+          }
+          const E = this.E;
+          const cam = this.cam = this.camera(t, o);
+          E.setCamera(cam);
+          const meshes = [], glass2 = [], bbs = [], lines = [], parts = [];
+          if (this.A.isle) {
+            meshes.push({ mesh: this.A.isle, model: M4.model([ISLAND_AT[0], -ISLE.sink * ISLE.vox, ISLAND_AT[2]]), reflect: true, k: [0.8, 0.8, 0, 1] });
+            meshes.push({ mesh: this.A.isle, model: M4.model([ISLAND2_AT[0], -ISLE.sink * ISLE.vox * 0.7, ISLAND2_AT[2]], { scale: 0.7, yaw: 2.6 }), reflect: true, k: [0.8, 0.8, 0, 1] });
+          }
+          const P7 = this.A.props;
+          if (P7) {
+            for (const tb of P7.turbines) {
+              meshes.push({ mesh: P7.tower, model: M4.model(tb.p, { scale: tb.s, yaw: tb.yaw }), reflect: true });
+              const hub = add33(tb.p, [Math.sin(tb.yaw) * 14 * tb.s, 63 * 3.2 * tb.s, Math.cos(tb.yaw) * 14 * tb.s]);
+              meshes.push({ mesh: P7.rotor, model: M4.model(hub, { scale: tb.s, yaw: tb.yaw, roll: t * 1.4 + tb.ph }), reflect: true });
+            }
+            if (P7.city) {
+              meshes.push({ mesh: P7.city, model: M4.model(P7.cityAt), reflect: true, k: [1.2, 1.4, 0.25, 1] });
+              glass2.push({ model: M4.model(add33(P7.cityAt, [0, 70, 0]), { scale: 105 }), tint: [0.55, 0.95, 1.1, 0.45], irid: 0.9, reflect: true });
+            }
+            if (P7.globe) {
+              meshes.push({ mesh: P7.globe, model: M4.model(P7.globeAt, { yaw: t * 0.1, roll: 0.35 }), reflect: true, k: [1.2, 1.6, 0.2, 1] });
+              glass2.push({ model: M4.model(P7.globeAt, { scale: 300 }), tint: [0.45, 1, 0.6, 0.5], irid: 0.6, reflect: true });
+            }
+            for (const c of P7.clouds) {
+              const x = ((c.p[0] + t * c.v + 9e3) % 18e3 + 18e3) % 18e3 - 9e3;
+              meshes.push({ mesh: c.mesh, model: M4.model([x, c.p[1], c.p[2]], { scale: c.s, yaw: c.yaw }), reflect: false, k: [0.3, 0.5, 0, 1], tint: [1.04, 1.06, 1.12, 0] });
+            }
+          }
+          if (this.A.gulls) {
+            for (let i = 0; i < 4; i++) {
+              const R8 = 120 + i * 46, w = 0.16 + i * 0.03, a = t * w * (i % 2 ? -1 : 1) + i * 1.7;
+              const c = [lerp(-140, 160, i * 0.37 % 1), 62 + i * 18, -330 - i * 120];
+              const p = [c[0] + Math.cos(a) * R8, c[1] + Math.sin(t * 0.6 + i) * 6, c[2] + Math.sin(a) * R8 * 0.45];
+              const vx2 = -Math.sin(a) * (i % 2 ? -1 : 1), vz = Math.cos(a) * 0.45 * (i % 2 ? -1 : 1);
+              const beat = Math.sin(t * 0.7 + i * 2.1) > 0.55;
+              const ph = beat ? [0, 1, 2, 1][Math.floor(t * 9 + i) % 4] : 1;
+              meshes.push({ mesh: this.A.gulls[ph], model: M4.model(p, { yaw: Math.atan2(-vz, vx2), roll: Math.cos(a) * 0.25 * (i % 2 ? -1 : 1) }), reflect: true, k: [1, 1, 0, 1] });
+            }
+          }
+          const B2 = this.A.boat;
+          const boatM = B2 ? this.boatMatrix(t) : null;
+          if (B2) meshes.push({ mesh: B2.mesh, model: boatM, reflect: true, k: [1, 1, 0, 1] });
+          this.atlasBegin();
+          this.drawAngler(t, boatM);
+          this.drawGrouper(bbs, t);
+          this.drawJumps(bbs, parts, t);
+          const bp = this.bobberPos(t);
+          if (this.A.bobber) meshes.push({ mesh: this.A.bobber, model: M4.model(bp, { roll: Math.sin(t * 2) * 0.2, scale: clamp(Math.hypot(bp[0], bp[2]) / 70, 0.35, 1.9) }), reflect: true, k: [1.2, 1, 0, 1] });
+          if (this.rodTip) {
+            const a = this.rodTip, pts = [];
+            const c = (t % CAST.period + CAST.period) % CAST.period;
+            const flying = c > CAST.cast + 0.3 && c < CAST.land;
+            const sag = flying ? 1 : c > CAST.reel && c < CAST.cast ? 1.5 : 5;
+            for (let i = 0; i <= 20; i++) {
+              const k = i / 20;
+              const p = mix33(a, bp, k);
+              p[1] -= Math.sin(k * Math.PI) * sag * (1 - k * 0.3);
+              pts.push(...p);
+            }
+            lines.push({ pts: new Float32Array(pts), color: [1, 1, 1, 1] });
+          }
+          for (const s of this.splashTimes(t)) this.splashParts(parts, this.bobberRest(s), t - s, 0.7, s);
+          for (let i = 0; i < 26; i++) {
+            const h1 = hash2(i, 1, 9), h2 = hash2(i, 2, 9);
+            const per = 2.2 + h1 * 2.5, ph = (t / per + h2) % 1;
+            if (ph > 0.35) continue;
+            const k = Math.sin(ph / 0.35 * Math.PI);
+            const cyc = Math.floor(t / per + h2);
+            const x = lerp(-520, 120, hash2(i, cyc, 3)), z = lerp(-900, -160, hash2(cyc, i, 4));
+            parts.push({ x, y: 0.6, z, size: 2.2 + h1 * 2.5, r: 1.5, g: 1.5, b: 1.3, a: k * 0.9, kind: 2, spin: 0 });
+          }
+          E.atlas(this.atlasC, this.atlasUsed);
+          const post = this.postFx(t, cam, o);
+          E.render({
+            cam,
+            time: t,
+            under: false,
+            sunDir: this.cfg.sun,
+            lightDir: LIGHT2,
+            sunCol: SUN_COL,
+            ...this.seaColours(),
+            haze: 26e-6,
+            waterDens: 52e-4,
+            caustics: 1,
+            spriteExp: 1.06,
+            arcs: [0, 0, 0, 0],
+            water: true,
+            ripple: null,
+            meshes,
+            glass: glass2,
+            billboards: bbs,
+            particles: parts,
+            lines,
+            post
+          });
+          ctx3.drawImage(E.canvas, 0, 0);
+          this.blitAngler(ctx3);
+          return true;
+        }
+        bobberRest(t) {
+          const sw = this.swell(this.cfg.bobber[0], this.cfg.bobber[2], t);
+          return [this.cfg.bobber[0] + sw.dx * 0.4, 0, this.cfg.bobber[2] + sw.dz * 0.4];
+        }
+        // deterministic splash: droplets thrown up + a little mist, age a (s), power k
+        splashParts(out, p, a, k, seed) {
+          if (a < 0 || a > 1.6) return;
+          const n2 = Math.round(10 + 14 * k);
+          for (let i = 0; i < n2; i++) {
+            const h1 = hash2(i, Math.floor(seed * 10), 21), h2 = hash2(i, 7, Math.floor(seed * 10)), h311 = hash2(i, 3, 5);
+            const ang = h1 * TAU, sp = (6 + h2 * 14) * k, up = (14 + h311 * 22) * Math.sqrt(k);
+            const life = 0.7 + h311 * 0.7;
+            if (a > life) continue;
+            const y = up * a - 30 * a * a;
+            if (y < -0.5 && a > 0.1) continue;
+            out.push({ x: p[0] + Math.cos(ang) * (1.5 * k + sp * a), y: 0.4 + y, z: p[2] + Math.sin(ang) * (1.5 * k + sp * a * 0.7), size: (0.35 + h2 * 0.8) * Math.sqrt(k + 0.3), r: 0.85, g: 1.05, b: 1.15, a: clamp012((life - a) / 0.3), kind: 0, spin: 0 });
+          }
+          if (a < 0.9) for (let i = 0; i < 4; i++) {
+            const h = hash2(i, 11, Math.floor(seed * 10));
+            out.push({ x: p[0] + (h - 0.5) * 4 * k, y: 1 + a * 4, z: p[2] + (hash2(i, 12, 3) - 0.5) * 3, size: (2.5 + h * 2.5) * k * (1 + a * 0.6), r: 1, g: 1, b: 1, a: 0.45 * (1 - a / 0.9), kind: 3, spin: 0 });
+          }
+        }
+        // The angler is composited in 2D over the GL frame (the nearest thing to the camera), so the bubble helmet stays truly
+        // translucent (the billboard pass would cut its glass away). drawAngler() poses it and finds the rod tip in the world
+        // (the line starts there); blitAngler() draws it after the 3D frame.
+        drawAngler(t, boatM) {
+          const E = this.E, B2 = this.A.boat;
+          this.anglerDraw = null;
+          if (!B2 || !boatM) return;
+          const st = B2.stand;
+          const sp = [boatM[12] + boatM[0] * st[0] + boatM[4] * st[1] + boatM[8] * st[2], boatM[13] + boatM[1] * st[0] + boatM[5] * st[1] + boatM[9] * st[2], boatM[14] + boatM[2] * st[0] + boatM[6] * st[1] + boatM[10] * st[2]];
+          const pr = E.project(sp);
+          if (!pr) return;
+          const s = this.anglerLevel();
+          const cw = Math.ceil(120 * s), ch = Math.ceil(110 * s);
+          const L4 = this.anglerLayer || (this.anglerLayer = ctxOf(makeCanvas(cw, ch)));
+          if (L4.canvas.width !== cw || L4.canvas.height !== ch) {
+            L4.canvas.width = cw;
+            L4.canvas.height = ch;
+            L4.imageSmoothingEnabled = false;
+          }
+          L4.setTransform(1, 0, 0, 1, 0, 0);
+          L4.clearRect(0, 0, cw, ch);
+          const { pose: pose3, pt } = this.anglerPose(t);
+          const cx = Math.round(cw * 0.5), fy = ch - Math.round(6 * s);
+          let A2 = null;
+          try {
+            A2 = drawCharacter(L4, cx, fy, { pose: pose3, t: pt, yaw: this.cfg.yaw, scale: s, look: this.look, shadow: false, id: "menu" });
+          } catch (e) {
+            A2 = null;
+          }
+          const ppu = E.ppu(pr[2]);
+          const r = ppu / 3.2 / s;
+          this.anglerDraw = { x: pr[0] - cx * r, y: pr[1] - fy * r, w: cw * r, h: ch * r, r };
+          const toW = (q) => add33(sp, add33(scl32(E.right, (q[0] - cx) / (3.2 * s)), scl32(E.upv, (fy - q[1]) / (3.2 * s))));
+          this.anglerAt = { pos: sp, top: A2?.head ? toW(A2.head) : add33(sp, [0, 20, 0]) };
+          if (A2?.rodTip) this.rodTip = toW(A2.rodTip);
+        }
+        blitAngler(ctx3) {
+          const D2 = this.anglerDraw;
+          if (!D2 || !this.anglerLayer) return;
+          const crisp2 = Math.abs(D2.r - 1) < 0.04;
+          const prev = ctx3.imageSmoothingEnabled;
+          ctx3.imageSmoothingEnabled = !crisp2;
+          if (crisp2) ctx3.drawImage(this.anglerLayer.canvas, Math.round(D2.x), Math.round(D2.y));
+          else ctx3.drawImage(this.anglerLayer.canvas, D2.x, D2.y, D2.w, D2.h);
+          ctx3.imageSmoothingEnabled = prev;
+        }
+        drawGrouper(bbs, t) {
+          const E = this.E;
+          const sw = this.swell(this.cfg.grouper[0], this.cfg.grouper[2], t);
+          const cp = [this.cfg.grouper[0] + Math.sin(t * 0.4) * 2, this.cfg.grouper[1] + sw.h * 0.8 + Math.sin(t * 1.3) * 0.5, this.cfg.grouper[2] + Math.cos(t * 0.33) * 1.5];
+          const pr = E.project(cp);
+          if (!pr) return;
+          const tgt = clamp(Math.round(E.ppu(pr[2]) * GROUPER_WU / 4) * 4, 12, 96);
+          const size = 64, sk = tgt / size, k = tgt / GROUPER_WU;
+          const cell = this.atlasCell(3.1 * tgt, 3.4 * tgt);
+          if (!cell) return;
+          const c = t % 19;
+          const anim = c > 9 && c < 11.2 ? "wave" : c > 15 && c < 17 ? "look" : "idle";
+          const cx = cell.x + cell.w / 2, by = cell.y + cell.h - 2;
+          try {
+            drawGrouper(this.atlasG, { x: cx, y: by, base: "bottom", t, size, k: sk, anim, mood: "happy", talk: 0, facing: 1, ride: 0, id: "menu", hover: false });
+          } catch (e) {
+          }
+          bbs.push({ pos: cp, w: cell.w / k, h: cell.h / k, ax: 0.5, ay: 2 / cell.h + 0.05, uv: this.uvOf(cell), reflect: false, wet: 0.4 });
+        }
+        // fish leaping out of the sea (sprite billboards seen from the camera's side) with splash droplets in and out
+        drawJumps(bbs, parts, t) {
+          if (!this.fish?.length) return;
+          const k0 = Math.max(0, Math.floor((t - 3.2 - 2.2) / 5.6));
+          for (let k = Math.max(0, k0 - 1); k <= k0 + 1; k++) {
+            const J2 = this.jumpAt(k);
+            const a = t - J2.t0;
+            if (a < -0.1 || a > J2.dur + 1.6) continue;
+            this.splashParts(parts, J2.p0, a, 1, J2.t0);
+            this.splashParts(parts, J2.p1, a - J2.dur, 0.85, J2.t0 + 0.5);
+            if (a < 0 || a > J2.dur || !J2.f) continue;
+            const u = a / J2.dur;
+            const p = mix33(J2.p0, J2.p1, u);
+            p[1] = 4 * J2.top * u * (1 - u) - 2;
+            const dir = norm34([J2.p1[0] - J2.p0[0], 4 * J2.top * (1 - 2 * u) / J2.dur * 0.25, J2.p1[2] - J2.p0[2]]);
+            this.fishBillboard(bbs, J2.f, p, dir, { phase: t * 3, speed: 1 });
+          }
+        }
+        fishBillboard(out, f, p, dir, o = {}) {
+          const E = this.E;
+          const pr = E.project(p);
+          if (!pr) return null;
+          const ppu = E.ppu(pr[2]);
+          const lenPx = f.len * ppu;
+          if (lenPx < 3 || pr[0] < -lenPx * 2 || pr[0] > this.W + lenPx * 2 || pr[1] < -lenPx * 2 || pr[1] > this.H + lenPx * 2) return null;
+          const S15 = this.quantS(Math.min(lenPx, 520) / f.gw);
+          const spx = f.gw * S15;
+          const cell = this.atlasCell(spx * 1.7 + 10, spx * 1.25 + 10);
+          if (!cell) return null;
+          const r = dot33(dir, E.right), u = dot33(dir, E.upv), tw = -dot33(dir, E.fwd);
+          const deg = Math.atan2(tw, r) / DEG12, ab = Math.abs(deg);
+          const Yc = ab <= 90 ? ab : 180 - ab;
+          const st = {
+            x: cell.x + cell.w / 2,
+            y: cell.y + cell.h / 2,
+            scale: S15,
+            turn: Math.cos(ab * DEG12),
+            heading: deg < 0 ? 2 * Yc : 0,
+            yawBase: 0,
+            angle: clamp(-Math.atan2(u, Math.hypot(r, tw)), -0.7, 0.7) * (deg < -90 || deg > 90 ? -1 : 1),
+            swimPhase: o.phase ?? 0,
+            tailPhase: o.phase ?? 0,
+            speed01: o.speed ?? 0.5,
+            time: o.phase ?? 0,
+            emotion: "happy",
+            pri: 3,
+            noCull: true
+          };
+          try {
+            drawFishRig(this.atlasG, f.c, st);
+          } catch (e) {
+            return null;
+          }
+          const k = spx / f.len;
+          out.push({ pos: p, w: cell.w / k, h: cell.h / k, uv: this.uvOf(cell), alpha: 1, reflect: true, wet: 1 });
+          return p;
+        }
+        postFx(t, cam, o) {
+          const E = this.E;
+          const P7 = { bloom: 0.3, chroma: 0.2, vignette: 0.38, exposure: 1 * (o.exposure ?? 1), saturation: 1.22, grain: 0.16, threshold: 1.45, rays: 0 };
+          const flares = [];
+          const sunP = E.project(add33(cam.eye, scl32(this.cfg.sun, 3e4)));
+          if (sunP) {
+            const sx2 = sunP[0] / this.W, sy2 = sunP[1] / this.H;
+            const edge = Math.min(sx2, 1 - sx2, sy2, 1 - sy2);
+            const inside = clamp012((edge + 0.08) / 0.2);
+            if (inside > 0) flares.push([sx2, 1 - sy2, 0.4 * inside, 1]);
+          }
+          P7.flares = flares;
+          P7.dof = [2600, 5200, 0.35, 0];
+          const sk = o.swoop || 0;
+          if (sk > 0) {
+            P7.zoomBlur = Math.sin(sk * Math.PI) * 0.35;
+            P7.chroma += Math.sin(sk * Math.PI) * 0.4;
+          }
+          if (o.flash) P7.flash = [1, 1, 1, o.flash];
+          return P7;
+        }
+        // screen anchors of the angler (for UI layout / key art)
+        angler() {
+          if (!this.E || !this.anglerAt) return null;
+          const a = this.E.project(this.anglerAt.pos), b = this.E.project(this.anglerAt.top);
+          return a && b ? { x: a[0], y: a[1], head: [b[0], b[1]] } : null;
+        }
+        // ---------------------------------------------------------------------------------- no WebGL2
+        drawFlat(ctx3, t) {
+          const { W: W11, H: H8 } = this;
+          const g = ctx3.createLinearGradient(0, 0, 0, H8);
+          g.addColorStop(0, "#1a6ee0");
+          g.addColorStop(0.5, "#a6e2ff");
+          g.addColorStop(0.52, "#3ab4f8");
+          g.addColorStop(1, "#0a5cc8");
+          ctx3.fillStyle = g;
+          ctx3.fillRect(0, 0, W11, H8);
+          ctx3.fillStyle = "#3cbf48";
+          ctx3.beginPath();
+          ctx3.ellipse(W11 * 0.72, H8 * 0.52, W11 * 0.2, H8 * 0.06, 0, Math.PI, 0);
+          ctx3.fill();
+          for (let i = 0; i < 40; i++) {
+            const x = (hash2(i, 1, 3) * W11 + t * 8) % W11, y = H8 * (0.53 + hash2(i, 2, 3) * 0.45);
+            if (Math.sin(t * 3 + i) > 0.6) {
+              ctx3.fillStyle = "#ffffff";
+              ctx3.fillRect(Math.round(x), Math.round(y), 2, 1);
+            }
+          }
+          try {
+            drawCharacter(ctx3, W11 * 0.5, H8 * 0.86, { pose: this.anglerPose(t).pose, t, yaw: this.cfg.yaw, scale: this.anglerLevel(), look: this.look, id: "menuflat" });
+          } catch (e) {
+          }
+        }
+        dispose() {
+          try {
+            this.E?.dispose();
+          } catch (e) {
+          }
+          this.E = null;
+        }
+      };
+    }
+  });
+
+  // src/game/titlemenu.js
+  function saveHasProgress(st) {
+    if (!st) return false;
+    return !!(st.tutorialDone || typeof st.tutorialStep === "string" && st.tutorialStep && st.tutorialStep !== "intro" || (st.stats?.caught || 0) > 0 || (st.coins || 0) > 0 || (st.stats?.playTime || 0) > 90);
+  }
+  function shouldSkipMenu(params2) {
+    let once = false;
+    try {
+      once = sessionStorage.getItem(SKIP_KEY) === "1";
+      if (once) sessionStorage.removeItem(SKIP_KEY);
+    } catch (e) {
+      once = false;
+    }
+    return once || params2.has("nomenu") || params2.has("skipintro");
+  }
+  function mixHex3(a, b, k) {
+    const p = (h) => {
+      const n2 = parseInt(String(h).slice(1, 7), 16);
+      return [n2 >> 16 & 255, n2 >> 8 & 255, n2 & 255];
+    };
+    const x = p(a), y = p(b);
+    return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, "0")).join("");
+  }
+  var VERSION, SKIP_KEY, CREDITS, BUTTONS, TitleMenu;
+  var init_titlemenu = __esm({
+    "src/game/titlemenu.js"() {
+      init_audio();
+      init_math();
+      init_canvas();
+      init_aero();
+      init_font();
+      init_uiicons();
+      init_fishrig();
+      init_spritecache();
+      init_species();
+      init_fishtitle();
+      init_menuscene();
+      init_state();
+      VERSION = true ? "1.0.0" : "dev";
+      SKIP_KEY = "fishtop.menu.skipOnce";
+      CREDITS = [
+        ["h", "FISHTOP"],
+        ["p", "A Frutiger Aero voxel fishing game."],
+        ["p", "Art, code and fish puns made in-house."],
+        ["h", "Font"],
+        ["p", "Alagard by Hewett Tsoi (pix3m)"],
+        ["h", "Music (CC0, OpenGameArt.org)"],
+        ["p", `"Gone Fishin'" - Memoraphile (You're Perfect Studio)`],
+        ["p", `"Somewhere in the Elevator" - Peachtea (You're Perfect Studio)`],
+        ["p", '"Aquaria" - cynicmusic'],
+        ["p", '"The Frigid Seas" - joth'],
+        ["p", '"The Past (8 Bit Lofi Hip Hop)" - TAD'],
+        ["p", '"Entering the Volcano" - umplix'],
+        ["p", '"Starlight City" - Zane Little Music'],
+        ["h", "Sound effects (CC0)"],
+        ["p", "Kenney (kenney.nl): Interface Sounds, 51 UI SFX,"],
+        ["p", "50 RPG SFX, Casino SFX, Sci-fi Sounds, 85 Jingles"],
+        ["p", "rubberduck: water / splash, 100 CC0 SFX #1 + #2,"],
+        ["p", "metal + wood, SFX loops, creature SFX, RPG SFX"],
+        ["p", "You're Perfect Studio (Fisheefects), Memoraphile,"],
+        ["p", "fupi, fvcalderan, pwl, pyranostudios, artisticdude,"],
+        ["p", "jcpmcdonald, bmaczero, farfadet46, cogitollc,"],
+        ["p", "starninjas, bart, antumdeluge, jaggedstone, ignasd,"],
+        ["p", "themightyglider, spiceman, oiboo, rango-mango,"],
+        ["p", "qubodup (jasinski, transitking), randommind,"],
+        ["p", "some-weirdo, kresiek-the-furry, gmason, tinyworlds,"],
+        ["p", "longor"],
+        ["h", "Public domain"],
+        ["p", "US National Park Service: Glacier Bay hydrophone"],
+        ["p", "recordings and the NPS Sound Gallery"],
+        ["h", "Thank you!"],
+        ["p", "Every sound is CC0 1.0 or public domain."],
+        ["p", "Full list: assets/sfx/CREDITS.md"]
+      ];
+      BUTTONS = [
+        { id: "continue", label: "Continue", icon: "play", tone: "green" },
+        { id: "new", label: "New Game", icon: "plus", tone: "aqua" },
+        { id: "settings", label: "Settings", icon: "gear", tone: "aqua" },
+        { id: "credits", label: "Credits", icon: "star", tone: "aqua" }
+      ];
+      TitleMenu = class {
+        constructor(game) {
+          this.game = game;
+          this.active = true;
+          this.phase = "boot";
+          this.ready = false;
+          this.wall = 0;
+          this.t = 0;
+          this.titleT = -1.1;
+          this.uiT = -2;
+          this.sel = 0;
+          this.press = null;
+          this.sub = null;
+          this.subT = 0;
+          this.leave = null;
+          this.revealT = 0;
+          this.creditsY = 0;
+          this.hasSave = saveHasProgress(game.state);
+          this.buttons = BUTTONS.filter((b) => b.id !== "continue" || this.hasSave).map((b) => ({ ...b, hover: 0, rect: null }));
+          if (!this.hasSave) this.buttons.find((b) => b.id === "new").tone = "green";
+          this.title = buildFishTitle("FISHTOP");
+          const st = game.state;
+          this.reduced = !!st.settings?.reducedMotion;
+          const { W: W11, H: H8 } = game.screen;
+          this.scene = createMenuScene({ W: W11, H: H8, look: st.character, boat: st.boat || { tier: 0 }, lowPower: !!st.settings?.lowPower, hq: game.params?.has?.("menuhq") });
+          this.lastJump = -1;
+          this.lastCast = -1;
+          try {
+            audio.setMusic("shallows");
+            audio.setAmbience("oscean", { weather: null, night: false });
+          } catch (e) {
+          }
+          const sp = SPECIES_BY_ID.honk;
+          this.pointer = sp ? { c: compiled(sp.look, null, sp.id), y: null } : null;
+        }
+        get opaque() {
+          return this.active && (this.phase === "boot" || this.phase === "menu" || this.phase === "leave");
+        }
+        get overlay() {
+          return this.active && this.phase === "reveal";
+        }
+        // ---------------------------------------------------------------- layout (logical px)
+        layout() {
+          const { W: W11, H: H8 } = this.game.screen;
+          const u = H8 / 540;
+          const titleScale = Math.min(W11 * 0.62 / this.title.w, H8 * 0.205 / 10);
+          const bh = Math.max(20, Math.round(25 * u)), bw = Math.round(Math.max(150, 168 * u)), gap = Math.round(9 * u);
+          const n2 = this.buttons.length;
+          const bx = Math.round(Math.max(18 * u, W11 * 0.075)), by0 = Math.round(H8 * 0.56 - (n2 - 1) * (bh + gap) / 2);
+          return { W: W11, H: H8, u, titleScale, tx: W11 / 2, ty: Math.round(H8 * 0.2), bw, bh, gap, bx, by0 };
+        }
+        buttonRect(id2) {
+          const L4 = this.layout();
+          const i = this.buttons.findIndex((b) => b.id === id2);
+          if (i < 0) return null;
+          return { x: L4.bx, y: L4.by0 + i * (L4.bh + L4.gap), w: L4.bw, h: L4.bh };
+        }
+        // ---------------------------------------------------------------- update
+        update(dt) {
+          if (!this.active) return;
+          dt = clamp(dt || 0, 0, 1 / 15);
+          this.wall += dt;
+          const g = this.game, inp = g.input;
+          const { W: W11, H: H8 } = g.screen;
+          if (this.scene.W !== W11 || this.scene.H !== H8) this.scene.resize(W11, H8);
+          if (this.phase === "boot") {
+            const p = this.scene.build(this.wall < 0.2 ? 8 : 32);
+            if (this.scene.ready && !this.titleWarm) {
+              const L4 = this.layout();
+              const zk = g.screen.scale >= 2 ? 2 : 1;
+              this.titleWarm = warmFishTitle(this.title, L4.titleScale, zk) && this.warmPointer(L4, zk);
+              if (this.wall > 25) this.titleWarm = true;
+            }
+            this.bootP = p;
+            if (this.scene.ready && this.titleWarm) {
+              this.phase = "menu";
+              this.ready = true;
+              this.fadeT = 0;
+            }
+            return;
+          }
+          if (this.phase === "reveal") {
+            this.revealT += dt;
+            if (this.revealT > 0.9) this.finish();
+            return;
+          }
+          const speed = this.reduced ? 0.6 : 1;
+          this.t += dt * speed;
+          this.titleT += dt;
+          this.uiT += dt;
+          this.fadeT = (this.fadeT || 0) + dt;
+          this.sceneSounds();
+          if (this.phase === "leave") {
+            const Lv = this.leave;
+            Lv.t += dt;
+            if (Lv.t > 0.3 && Lv.t < Lv.dur - 0.25 && (inp.pressed || inp.keyPressed("Enter") || inp.keyPressed(" ") || inp.keyPressed("Escape"))) {
+              Lv.t = Lv.dur - 0.25;
+              inp.consume?.();
+            }
+            if (Lv.t >= Lv.dur) this.endLeave();
+            return;
+          }
+          const early = this.uiT < 0.5;
+          if (early && (inp.pressed || inp.keysPressed?.size) && this.wall > 0.6) {
+            this.titleT = Math.max(this.titleT, 3.4);
+            this.uiT = Math.max(this.uiT, 0.55);
+            inp.consume?.();
+            inp.keysPressed?.clear?.();
+            return;
+          }
+          if (g.ui?.active) {
+            g.ui.update(dt);
+            this.press = null;
+            return;
+          }
+          g.ui?.update(dt);
+          if (this.sub) {
+            this.updateSub(dt, inp);
+            return;
+          }
+          if (this.uiT < 0.3) return;
+          const n2 = this.buttons.length;
+          const up = inp.keyPressed("ArrowUp") || inp.keyPressed("w"), down = inp.keyPressed("ArrowDown") || inp.keyPressed("s") || inp.keyPressed("Tab");
+          if (up || down) {
+            this.sel = (this.sel + (up ? n2 - 1 : 1)) % n2;
+            this.kb = true;
+            audio.play("ui_hover");
+          }
+          if (inp.keyPressed("Enter") || inp.keyPressed(" ")) {
+            this.activate(this.buttons[this.sel].id);
+            return;
+          }
+          if (inp.moved) this.kb = false;
+          let over2 = -1;
+          for (let i = 0; i < n2; i++) {
+            const r = this.buttonRect(this.buttons[i].id);
+            if (r && rectContains(r, inp.x, inp.y)) over2 = i;
+          }
+          if (over2 >= 0 && !this.kb && over2 !== this.sel) {
+            this.sel = over2;
+            audio.play("ui_hover");
+          }
+          this.over = over2;
+          if (inp.pressed && over2 >= 0) {
+            this.press = this.buttons[over2].id;
+            inp.consume?.();
+          }
+          if (!inp.down && this.press) {
+            const id2 = this.press;
+            this.press = null;
+            if (over2 >= 0 && this.buttons[over2].id === id2) this.activate(id2);
+          }
+          for (let i = 0; i < n2; i++) {
+            const b = this.buttons[i];
+            b.hover = lerp(b.hover, i === this.sel ? 1 : 0, 1 - Math.exp(-dt * 14));
+          }
+        }
+        warmPointer(L4, zk) {
+          if (!this.pointer) return true;
+          const sc = ctxOf(makeCanvas(4, 4));
+          sc.setTransform(zk, 0, 0, zk, 0, 0);
+          drawFishRig(sc, this.pointer.c, { x: 2, y: 2, facing: 1, turn: 1, scale: this.pointerScale(L4), time: 0, swimPhase: 0, noCull: true, pri: 3 });
+          return true;
+        }
+        pointerScale(L4) {
+          return 0.62 * L4.u;
+        }
+        // the scene's own sounds: a fish leaping, the recast, the bobber landing
+        sceneSounds() {
+          const S15 = this.scene, t = this.t;
+          if (!S15.fish?.length) return;
+          const k = Math.max(0, Math.floor((t - 3.2 - 2.2) / 5.6));
+          for (let j = Math.max(0, k - 1); j <= k + 1; j++) {
+            const J2 = S15.jumpAt(j);
+            if (j > this.lastJump && t >= J2.t0) {
+              this.lastJump = j;
+              audio.play("jump_out", { vol: 0.16 });
+            }
+          }
+          const c = t % 15, cyc = Math.floor(t / 15);
+          if (c >= 12.6 && this.lastCast < cyc * 2) {
+            this.lastCast = cyc * 2;
+            audio.play("cast", { vol: 0.3 });
+          }
+          if (c >= 13.5 && this.lastCast < cyc * 2 + 1) {
+            this.lastCast = cyc * 2 + 1;
+            audio.play("splash_small", { vol: 0.22 });
+          }
+        }
+        // dev / screenshots: jump the clocks (scene t; the title and the buttons follow)
+        seek(t) {
+          this.t = t;
+          this.titleT = t - 1.1;
+          this.uiT = t - 2;
+          this.fadeT = Math.max(this.fadeT || 0, t);
+          return this.phase;
+        }
+        activate(id2) {
+          if (this.phase !== "menu") return;
+          audio.play("ui_click");
+          if (id2 === "continue") this.startLeave("dive", "continue");
+          else if (id2 === "new") {
+            if (this.hasSave) this.openSub("confirm");
+            else this.startLeave("sky", "new");
+          } else if (id2 === "settings") this.game.ui?.open("settings");
+          else if (id2 === "credits") this.openSub("credits");
+        }
+        openSub(kind2) {
+          this.sub = kind2;
+          this.subT = 0;
+          this.creditsY = 0;
+          this.subSel = 0;
+          if (kind2 === "confirm") audio.play("ui_open");
+        }
+        closeSub() {
+          this.sub = null;
+          audio.play("ui_close");
+        }
+        updateSub(dt, inp) {
+          this.subT += dt;
+          if (inp.keyPressed("Escape")) {
+            this.closeSub();
+            return;
+          }
+          const R8 = this.subRects();
+          if (this.sub === "credits") {
+            this.creditsY += (inp.wheel || 0) * 14 + dt * 11 + ((inp.key("ArrowDown") ? 1 : 0) - (inp.key("ArrowUp") ? 1 : 0)) * dt * 160;
+            this.creditsY = clamp(this.creditsY, 0, R8.scrollMax);
+            if (inp.pressed) {
+              inp.consume?.();
+              if (rectContains(R8.close, inp.x, inp.y) || !rectContains(R8.card, inp.x, inp.y)) this.closeSub();
+            }
+            if (inp.keyPressed("Enter") || inp.keyPressed(" ")) this.closeSub();
+            return;
+          }
+          const ids = ["keep", "wipe"];
+          if (inp.keyPressed("ArrowLeft") || inp.keyPressed("ArrowRight") || inp.keyPressed("Tab") || inp.keyPressed("a") || inp.keyPressed("d")) {
+            this.subSel = 1 - this.subSel;
+            audio.play("ui_hover");
+          }
+          let over2 = -1;
+          ids.forEach((id2, i) => {
+            if (rectContains(R8[id2], inp.x, inp.y)) over2 = i;
+          });
+          if (over2 >= 0 && inp.moved && over2 !== this.subSel) {
+            this.subSel = over2;
+            audio.play("ui_hover");
+          }
+          let pick4 = null;
+          if (inp.pressed) {
+            inp.consume?.();
+            if (over2 >= 0) pick4 = ids[over2];
+            else if (!rectContains(R8.card, inp.x, inp.y)) pick4 = "keep";
+          }
+          if (inp.keyPressed("Enter") || inp.keyPressed(" ")) pick4 = ids[this.subSel];
+          if (pick4 === "keep") this.closeSub();
+          else if (pick4 === "wipe") {
+            audio.play("ui_click");
+            this.sub = null;
+            this.startLeave("sky", "wipe");
+          }
+        }
+        startLeave(kind2, action) {
+          this.phase = "leave";
+          this.leave = { kind: kind2, action, t: 0, dur: kind2 === "dive" ? 1.7 : 1.9 };
+          audio.play("travel_whoosh", { vol: 0.55 });
+        }
+        endLeave() {
+          const g = this.game, a = this.leave.action;
+          if (a === "wipe") {
+            try {
+              resetState();
+              g.saveDisabled = true;
+              sessionStorage.setItem(SKIP_KEY, "1");
+            } catch (e) {
+            }
+            this.phase = "done";
+            try {
+              location.reload();
+            } catch (e) {
+            }
+            return;
+          }
+          if (this.leave.kind === "dive") audio.play("splash_small", { vol: 0.5 });
+          this.phase = "reveal";
+          this.revealT = 0;
+          this.revealCol = this.leave.kind === "dive" ? "#e8fbff" : "#f5fcff";
+          this.scene.dispose();
+          try {
+            g.beginPlay();
+          } catch (e) {
+            console.error(e);
+          }
+        }
+        finish() {
+          this.active = false;
+          this.phase = "done";
+          this.scene.dispose();
+        }
+        // ---------------------------------------------------------------- draw
+        // ctx = the logical game canvas (the 3D scene), u = the UI context (the hi-res layer when on, else ctx)
+        draw(ctx3, u) {
+          const { W: W11, H: H8 } = this.game.screen;
+          ctx3.setTransform(1, 0, 0, 1, 0, 0);
+          ctx3.globalAlpha = 1;
+          if (this.phase === "boot") {
+            this.drawBoot(ctx3);
+            return;
+          }
+          const Lv = this.leave;
+          const sk = Lv ? clamp012(Lv.t / Lv.dur) : 0;
+          const o = { drift: this.reduced ? 0.3 : 1, swoop: sk, swoopKind: Lv?.kind === "dive" ? "dive" : "sky" };
+          if (Lv) {
+            if (Lv.kind === "sky") o.exposure = 1 + ease.inQuad(clamp012((sk - 0.45) / 0.55)) * 1.6;
+            else o.flash = ease.inQuad(clamp012((sk - 0.8) / 0.2)) * 0.9;
+          }
+          if (!this.scene.render(ctx3, this.t, o)) {
+            ctx3.fillStyle = "#f5fcff";
+            ctx3.fillRect(0, 0, W11, H8);
+          }
+          const L4 = this.layout();
+          const ta = Lv ? 1 - ease.inQuad(clamp012(sk / 0.35)) : 1;
+          if (ta > 0.01 && this.titleT > 0) {
+            u.save();
+            u.globalAlpha = ta;
+            const ty = L4.ty - (Lv ? ease.inQuad(clamp012(sk / 0.35)) * 40 * L4.u : 0);
+            drawFishTitle(u, L4.tx, ty, L4.titleScale, this.titleT, { title: this.title, breaks: !this.reduced, speed: this.reduced ? 0.6 : 1 });
+            u.restore();
+          }
+          this.drawButtons(u, L4, sk);
+          const ua = clamp012(this.uiT / 0.6) * (Lv ? 1 - clamp012(sk / 0.25) : 1);
+          if (ua > 0.01) {
+            u.globalAlpha = ua;
+            const font = "small";
+            drawText(u, "v" + VERSION, W11 - Math.round(8 * L4.u), H8 - Math.round(12 * L4.u), { font, align: "right", color: "#ffffff", shadow: "#0a3e74" });
+            if (!this.sub) drawText(u, "Arrows / mouse to pick   Enter to start", L4.bx, H8 - Math.round(12 * L4.u), { font, color: "#ffffff", shadow: "#0a3e74" });
+            u.globalAlpha = 1;
+          }
+          if (this.sub) this.drawSub(u, L4);
+          const f = 1 - ease.inOutQuad(clamp012((this.fadeT || 0) / 0.9));
+          if (f > 2e-3) {
+            ctx3.globalAlpha = f;
+            ctx3.fillStyle = "#f5fcff";
+            ctx3.fillRect(0, 0, W11, H8);
+            ctx3.globalAlpha = 1;
+            if (u !== ctx3) {
+              u.globalAlpha = f;
+              u.fillStyle = "#f5fcff";
+              u.fillRect(0, 0, W11, H8);
+              u.globalAlpha = 1;
+            }
+          }
+          if (Lv) {
+            const w = Lv.kind === "sky" ? ease.inQuad(clamp012((sk - 0.55) / 0.45)) : ease.inQuad(clamp012((sk - 0.86) / 0.14)) * 0.85;
+            if (w > 2e-3) {
+              u.globalAlpha = w;
+              u.fillStyle = Lv.kind === "sky" ? "#f5fcff" : "#e8fbff";
+              u.fillRect(0, 0, W11, H8);
+              u.globalAlpha = 1;
+            }
+          }
+        }
+        // the fade into the game (drawn on top of everything)
+        drawOver(u) {
+          const { W: W11, H: H8 } = this.game.screen;
+          const a = 1 - ease.inOutQuad(clamp012(this.revealT / 0.85));
+          if (a <= 2e-3) return;
+          u.globalAlpha = a * (this.leave?.kind === "dive" ? 0.85 : 1);
+          u.fillStyle = this.revealCol || "#f5fcff";
+          u.fillRect(0, 0, W11, H8);
+          u.globalAlpha = 1;
+        }
+        drawBoot(ctx3) {
+          const { W: W11, H: H8 } = this.game.screen;
+          ctx3.fillStyle = "#f5fcff";
+          ctx3.fillRect(0, 0, W11, H8);
+          drawAeroGlow?.(ctx3, W11 / 2, H8 / 2, Math.round(H8 * 0.4), "#bfeeff", 0.5);
+          const b = this.wall, u = H8 / 540;
+          const a = clamp012((b - 0.15) * 3);
+          if (a <= 0) return;
+          ctx3.globalAlpha = a;
+          for (let i = 0; i < 3; i++) {
+            const y = H8 / 2 - Math.round(Math.max(0, Math.sin(b * 5 - i * 0.9)) * 6 * u);
+            pixelBubble2?.(ctx3, W11 / 2 + (i - 1) * Math.round(16 * u), y, Math.round(5 * u), { tone: ["aqua", "green", "sky"][i] });
+          }
+          const bw = Math.round(90 * u), bh = Math.max(5, Math.round(6 * u)), bx = Math.round(W11 / 2 - bw / 2), by = Math.round(H8 / 2 + 16 * u);
+          pixelBubbleCapsule?.(ctx3, bx, by, bw, bh, { tone: "white" });
+          const pw = Math.round((bw - 2) * clamp012(this.bootP || 0));
+          if (pw >= bh) pixelBubbleCapsule?.(ctx3, bx + 1, by, pw, bh, { tone: "aqua" });
+          ctx3.globalAlpha = 1;
+        }
+        drawButtons(u, L4, sk) {
+          const n2 = this.buttons.length;
+          const inp = this.game.input;
+          const hiddenBySub = !!this.sub || !!this.game.ui?.active;
+          for (let i = 0; i < n2; i++) {
+            const b = this.buttons[i];
+            const kIn = ease.outBack(clamp012((this.uiT - i * 0.08) / 0.45));
+            const kOut = sk > 0 ? ease.inBack(clamp012((sk - i * 0.04) / 0.3)) : 0;
+            if (kIn <= 1e-3) continue;
+            const r = this.buttonRect(b.id);
+            const x = Math.round(r.x - (1 - kIn) * (r.w + L4.bx + 20) - kOut * (r.w + L4.bx + 20));
+            const sel = i === this.sel && !hiddenBySub && this.phase === "menu";
+            const down = this.press === b.id && inp.down && sel;
+            this.drawCapsuleButton(u, x, r.y, r.w, r.h, b, sel ? down ? "down" : "hover" : "normal", L4);
+          }
+          if (this.pointer && this.phase === "menu" && !hiddenBySub && this.uiT > 0.4) {
+            const r = this.buttonRect(this.buttons[this.sel].id);
+            const ty = r.y + r.h / 2;
+            this.pointer.y = this.pointer.y == null ? ty : lerp(this.pointer.y, ty, 0.25);
+            const t = this.wall;
+            const px4 = r.x + r.w + Math.round(14 * L4.u) + Math.sin(t * 3) * 2 * L4.u;
+            u.globalAlpha = clamp012((this.uiT - 0.4) * 3);
+            drawFishRig(u, this.pointer.c, { x: px4, y: this.pointer.y + Math.sin(t * 2.3) * 1.5 * L4.u, facing: -1, turn: 1, scale: this.pointerScale(L4), time: t, swimPhase: t * 1.6, tailPhase: t * 1.6, speed01: 0.6, emotion: "happy", noCull: true, pri: 3 });
+            u.globalAlpha = 1;
+          }
+        }
+        // A rounded pixel-art capsule button from the bubble kit (src/ui/aero.js): a dark base 2 px below, the glossy
+        // capsule (hover = lighter + 1 px lift + a pale halo row, down = squashed onto the base), an icon bubble and a label.
+        drawCapsuleButton(u, x, y, w, h, b, state, L4) {
+          const T5 = toneOf(b.tone);
+          const hov = state === "hover", down = state === "down";
+          const base = pixelBubbleCanvas(w, h, { tone: { ...T5, top: T5.edge, mid: T5.edge, bot: T5.edge, edge: T5.edge }, gloss: false, iris: false });
+          u.globalAlpha = 0.8;
+          u.drawImage(base, x, y + 2);
+          u.globalAlpha = 1;
+          const tone5 = hov || down ? { ...T5, top: mixHex3(T5.top, "#ffffff", 0.35), mid: mixHex3(T5.mid, "#ffffff", 0.18), bot: mixHex3(T5.bot, "#ffffff", 0.08) } : T5;
+          if (hov) pixelBubbleCapsule(u, x - 1, y - 2, w + 2, h + 2, { tone: { ...T5, top: T5.glow, mid: T5.glow, bot: T5.glow, edge: T5.glow }, gloss: false, iris: false, alpha: 0.55 });
+          const lift = hov ? -1 : down ? 2 : 0;
+          if (down) pixelBubbleCapsule(u, x - 1, y + 2, w + 2, h - 2, { tone: tone5, iris: true });
+          else pixelBubbleCapsule(u, x, y + lift, w, h, { tone: tone5, iris: true });
+          const cy = y + lift + (down ? -1 : 0);
+          const d = h - 6;
+          const ic = getUiIcon(b.icon);
+          pixelBubble2(u, x + 3 + d / 2, cy + h / 2, d / 2, { glass: true, tone: "white" });
+          if (ic) u.drawImage(ic, Math.round(x + 3 + d / 2 - ic.width / 2), Math.round(cy + h / 2 - ic.height / 2));
+          const font = h >= 30 ? "big" : h >= 22 ? "big" : "normal";
+          const ch = capH(font);
+          drawText(u, b.label, x + d + 10, Math.round(cy + (h - ch) / 2), { font, color: "#ffffff", shadow: T5.shadow });
+        }
+        subRects() {
+          const { W: W11, H: H8 } = this.game.screen;
+          const u = H8 / 540;
+          if (this.sub === "credits") {
+            const w2 = Math.round(Math.min(W11 - 40, 330 * u)), h2 = Math.round(Math.min(H8 - 60, 360 * u));
+            const card2 = { x: Math.round(W11 / 2 - w2 / 2), y: Math.round(H8 / 2 - h2 / 2 + 12 * u), w: w2, h: h2 };
+            const lh = Math.round(11 * u) + 2;
+            const content = CREDITS.length * lh + CREDITS.filter((c) => c[0] === "h").length * lh * 0.8 + 40 * u;
+            const view = h2 - Math.round(44 * u);
+            const cs = Math.round(18 * u);
+            return { card: card2, close: { x: card2.x + w2 - cs - 6, y: card2.y + 6, w: cs, h: cs }, lh, view, scrollMax: Math.max(0, content - view) };
+          }
+          const w = Math.round(Math.min(W11 - 40, 280 * u)), h = Math.round(118 * u);
+          const card = { x: Math.round(W11 / 2 - w / 2), y: Math.round(H8 * 0.52 - h / 2), w, h };
+          const bw = Math.round((w - 36 * u) / 2), bh = Math.round(24 * u), by = card.y + h - bh - Math.round(14 * u);
+          return { card, keep: { x: card.x + Math.round(12 * u), y: by, w: bw, h: bh }, wipe: { x: card.x + w - bw - Math.round(12 * u), y: by, w: bw, h: bh } };
+        }
+        drawSub(u, L4) {
+          const { W: W11, H: H8 } = this.game.screen;
+          const R8 = this.subRects();
+          const k = ease.outBack(clamp012(this.subT / 0.3));
+          u.globalAlpha = 0.4 * clamp012(this.subT * 4);
+          u.fillStyle = "#04304e";
+          u.fillRect(0, 0, W11, H8);
+          u.globalAlpha = clamp012(this.subT * 5);
+          const c = R8.card, dy = Math.round((1 - k) * 18);
+          drawAeroPanel(u, c.x, c.y + dy, c.w, c.h, { title: this.sub === "credits" ? "Credits" : "New game?" });
+          if (this.sub === "credits") {
+            const top = c.y + dy + Math.round(36 * L4.u), bottom = c.y + dy + c.h - Math.round(8 * L4.u);
+            u.save();
+            u.beginPath();
+            u.rect(c.x + 4, top, c.w - 8, bottom - top);
+            u.clip();
+            let y = top + 4 - this.creditsY;
+            for (const [kind2, text] of CREDITS) {
+              if (kind2 === "h" && y > top) y += Math.round(R8.lh * 0.6);
+              if (y > top - 20 && y < bottom + 4) {
+                if (kind2 === "h") drawText(u, text, c.x + c.w / 2, y, { font: "normal", align: "center", color: AERO.ink || "#0c3a52", shadow: "#ffffff" });
+                else drawText(u, text, c.x + c.w / 2, y, { font: "small", align: "center", color: AERO.inkSoft || "#2a5a78" });
+              }
+              y += R8.lh + (kind2 === "h" ? 3 : 0);
+            }
+            u.restore();
+            const hov = rectContains(R8.close, this.game.input.x, this.game.input.y);
+            pixelBubbleButton(u, R8.close.x + R8.close.w / 2, R8.close.y + dy + R8.close.h / 2, R8.close.w / 2, { glyph: "x", tone: "red", state: hov ? "hover" : "normal" });
+          } else {
+            const lines = ["Start a brand-new game?", "Your current save will be erased."];
+            lines.forEach((s, i) => drawText(u, s, c.x + c.w / 2, c.y + dy + Math.round((38 + i * 16) * L4.u), { font: i ? "small" : "normal", align: "center", color: i ? AERO.inkSoft || "#2a5a78" : AERO.ink || "#0c3a52" }));
+            const inp = this.game.input;
+            for (const [id2, label3, tone5, i] of [["keep", "Keep my save", "aqua", 0], ["wipe", "Start over", "red", 1]]) {
+              const r = R8[id2];
+              const sel = this.subSel === i;
+              this.drawCapsuleButton(u, r.x, r.y + dy, r.w, r.h, { label: label3, icon: i ? "trash" : "check", tone: tone5 }, sel ? inp.down && rectContains(r, inp.x, inp.y) ? "down" : "hover" : "normal", L4);
+            }
+          }
+          u.globalAlpha = 1;
+        }
+        drawCursor(u) {
+          const inp = this.game.input;
+          if (!inp.inside || this.phase === "boot") return;
+          let name = "cursor";
+          if (this.phase === "menu" && !this.sub && !this.game.ui?.active && this.over >= 0) name = "cursor_hand";
+          const spr4 = getUiIcon(name) || getUiIcon("arrow_u");
+          if (!spr4) return;
+          const hs = CURSOR_HOTSPOT[name] || [0, 0];
+          u.drawImage(spr4, Math.round(inp.x) - hs[0], Math.round(inp.y) - hs[1]);
+        }
+      };
+    }
+  });
+
   // src/game/game.js
   var Game;
   var init_game = __esm({
@@ -133189,6 +135458,7 @@ ${hearts} ${status}
       init_gems();
       init_hotbar();
       init_toon();
+      init_titlemenu();
       Game = class {
         constructor(canvas, params2) {
           this.params = params2;
@@ -133293,17 +135563,40 @@ ${hearts} ${status}
           installBrowserBridge(this);
           this.saveT = 10;
           this.offline();
+          this.menu = null;
+          if (!shouldSkipMenu(params2)) {
+            try {
+              this.menu = new TitleMenu(this);
+            } catch (e) {
+              console.error(e);
+              this.menu = null;
+            }
+          }
+          if (!this.menu) this.beginPlay();
+          window.FISHTOP = this;
+        }
+        // [menu35] Start the session: the 3D opening for a new game (or the saved tutorial step), else straight into the ocean.
+        beginPlay() {
+          if (this.played) return;
+          this.played = true;
           if (this.pendingWelcome) setTimeout(() => this.ui.open("welcome"), 1500);
           if (this.gemGift) setTimeout(() => {
             this.ui.toast(`Welcome gift: ${this.gemGift} Byte Gems!`, "star", 5);
             this.ui.gemBump = 1;
           }, 5e3);
-          if (!this.state.tutorialDone && !params2.has("skipintro")) this.tutorial.start();
+          if (!this.state.tutorialDone && !this.params.has("skipintro")) this.tutorial.start();
           else {
             this.ocean.reveal = 1;
             if (!this.state.tutorialDone) this.tutorial.skip();
           }
-          window.FISHTOP = this;
+          if (this.menu && !this.tutorial.intro) {
+            try {
+              const o = this.ocean;
+              audio.setMusic(this.musicFor());
+              audio.setAmbience(o.ambienceId?.() ?? (o.biome.ambient || o.biome.id), { weather: o.weather, night: o.env?.night });
+            } catch (e) {
+            }
+          }
         }
         // ------------------------------------------------------------------ events
         on(ev2, fn) {
@@ -133379,8 +135672,9 @@ ${hearts} ${status}
           audio.setVoices?.(s.voices !== "off");
         }
         save() {
-          saveState(this.state);
+          if (!this.saveDisabled) saveState(this.state);
         }
+        // [menu35] off while "New Game" wipes the save and reloads
         toast(text, icon3) {
           this.ui.toast(text, icon3);
         }
@@ -133652,14 +135946,29 @@ ${hearts} ${status}
         // ------------------------------------------------------------------ main update
         update(dtReal) {
           const inp = this.input;
-          inp.update(dtReal);
+          if (this.menu && !this.menu.active) this.menu = null;
+          if (this.menu?.opaque) {
+            inp.update(dtReal);
+            this.menu.update(dtReal);
+            if (this.menu.opaque) return;
+          } else {
+            this.menu?.update(dtReal);
+            inp.update(dtReal);
+          }
           const cam = this.camera;
           const view = this.state.view;
           const ocean2 = this.ocean;
           const canScroll = view === "ocean" && ocean2.reveal >= 1 && !ocean2.travelState && !this.tutorial.active;
           cam.setScrollRange(canScroll ? this.surfaceScroll : 0, 0);
           cam.update(dtReal);
-          this.timeScale = damp(this.timeScale, this.timeScaleTarget * cam.timeScale(), 10, dtReal);
+          const tsT = this.timeScaleTarget * cam.timeScale();
+          if (cam.stopT > 0) {
+            this.timeScale = tsT;
+            this.inStop = true;
+          } else if (this.inStop) {
+            this.inStop = false;
+            this.timeScale = tsT;
+          } else this.timeScale = damp(this.timeScale, tsT, 10, dtReal);
           const dt = dtReal * this.timeScale;
           this.time += dt;
           this.state.stats.playTime += dtReal;
@@ -133865,6 +136174,7 @@ ${hearts} ${status}
           for (const [k, cmd] of Object.entries(map2)) {
             if (inp.keyPressed(k)) {
               if ((this.tutorial.active || this.ocean.travelState) && cmd !== "pause") continue;
+              if (this.fishing.fighting) continue;
               if (this.hotkeyLocked(cmd)) continue;
               this.command(cmd);
             }
@@ -133874,7 +136184,7 @@ ${hearts} ${status}
             this.command("settings");
             inp.keysPressed?.delete?.("Escape");
           }
-          if (!this.tutorial.active) {
+          if (!this.tutorial.active && !this.fishing.fighting) {
             if (inp.keyPressed("u")) {
               try {
                 this.build?.toggle?.();
@@ -133896,8 +136206,13 @@ ${hearts} ${status}
           ctx3.globalAlpha = 1;
           ctx3.globalCompositeOperation = "source-over";
           const uctx0 = (this.uiLayer || (this.uiLayer = new UiLayer(this.screen))).begin();
+          if (this.menu?.opaque) {
+            this.drawMenu(ctx3, uctx0 || ctx3, dt);
+            return;
+          }
           if (this.tutorial.intro?.opaque) {
             this.tutorial.drawUi(ctx3);
+            if (this.menu?.overlay) this.menu.drawOver(uctx0 || ctx3);
             this.drawCursor(ctx3);
             return;
           }
@@ -133961,10 +136276,34 @@ ${hearts} ${status}
             this.hud.drawTooltip(ctx4, this.input);
             this.ui.drawTip(ctx4);
             cam.drawFlash(ctx4);
+            if (this.menu?.overlay) this.menu.drawOver(ctx4);
             if (this.paused) drawText(ctx4, "PAUSED (P)", W11 / 2, 8, { align: "center", color: "#ffffff", shadow: "#0a3e74" });
             if (this.state.settings.showFps) drawText(ctx4, `${Math.round(this.fps)} fps  ${this.school.fishes.length} fish  ${this.particles.list.length} p  water:${this.water?.active ? this.water.kind : "2d"}`, 4, H8 - 36, { font: "small", color: "#ffffff", outline: "#000" });
             this.drawCursor(ctx4);
           }
+        }
+        // [menu35] The title menu frame: its 3D scene on the game canvas, the fish title + buttons on the UI layer, the
+        // Settings window on top (without the HUD hotbar the dim normally keeps), the cursor.
+        drawMenu(ctx3, u, dt) {
+          try {
+            this.menu.draw(ctx3, u);
+          } catch (e) {
+            if (!this.menuErr) {
+              this.menuErr = true;
+              console.error(e);
+            }
+          }
+          if (this.ui.stack.length || this.ui.ghosts?.length) {
+            const h = this.hud, keep = h?.drawOverlay;
+            if (h) h.drawOverlay = null;
+            try {
+              this.ui.drawPanels(u, dt);
+            } finally {
+              if (h) h.drawOverlay = keep;
+            }
+            this.ui.drawTip?.(u);
+          }
+          this.menu.drawCursor(u);
         }
         // [perf27] 'snap' = draw the world and keep a copy, 'reuse' = blit that copy, null = draw it as usual. Only while a
         // big modal window (Lab, Wardrobe, FishDex, Satchel ...) has finished opening and covers at least half the screen,
@@ -134218,9 +136557,9 @@ ${hearts} ${status}
   // src/dev/labgame.js
   var labgame_exports = {};
   __export(labgame_exports, {
-    run: () => run18
+    run: () => run19
   });
-  function run18(params2) {
+  function run19(params2) {
     startGame(params2);
   }
   var init_labgame = __esm({
@@ -134232,7 +136571,7 @@ ${hearts} ${status}
   // src/dev/lowpoly.js
   var lowpoly_exports = {};
   __export(lowpoly_exports, {
-    run: () => run19,
+    run: () => run20,
     sampleFish: () => sampleFish
   });
   function sampleFish() {
@@ -134267,7 +136606,7 @@ ${hearts} ${status}
     }
     g.restore();
   }
-  function run19(params2) {
+  function run20(params2) {
     const P7 = (k, d) => params2?.get?.(k) ?? d;
     const mode2 = P7("mode", "gallery");
     const W11 = 1920, H8 = 1080, Z = 2;
@@ -134492,7 +136831,7 @@ ${hearts} ${status}
   // src/dev/mapview.js
   var mapview_exports = {};
   __export(mapview_exports, {
-    run: () => run20
+    run: () => run21
   });
   function makeGame3(params2) {
     const st = defaultState();
@@ -134574,7 +136913,7 @@ ${hearts} ${status}
     window.__mapInfo = info;
     console.log(info);
   }
-  function run20(params2) {
+  function run21(params2) {
     W6 = Number(params2.get("w")) || 960;
     H3 = Number(params2.get("h")) || 540;
     const cv = document.getElementById("screen");
@@ -134666,10 +137005,79 @@ ${hearts} ${status}
     }
   });
 
+  // src/dev/menuscene.js
+  var menuscene_exports = {};
+  __export(menuscene_exports, {
+    run: () => run22
+  });
+  function run22(params2) {
+    const W11 = Number(params2.get("w") || 960), H8 = Number(params2.get("h") || 540), zk = Number(params2.get("zk") || 2);
+    const cv = document.getElementById("screen");
+    cv.width = W11 * zk;
+    cv.height = H8 * zk;
+    cv.style.width = W11 * zk / (window.devicePixelRatio || 1) + "px";
+    cv.style.height = H8 * zk / (window.devicePixelRatio || 1) + "px";
+    const g = ctxOf(cv);
+    const lay = makeCanvas(W11, H8), lg = ctxOf(lay);
+    let look = DEFAULT_CHARACTER;
+    try {
+      if (params2.get("look")) look = JSON.parse(params2.get("look"));
+    } catch (e) {
+    }
+    const J2 = (k) => {
+      try {
+        return params2.get(k) ? JSON.parse(params2.get(k)) : void 0;
+      } catch (e) {
+        return void 0;
+      }
+    };
+    const dev2 = { yaw: params2.has("yaw") ? Number(params2.get("yaw")) : void 0, rest: J2("rest"), bobber: J2("bobber"), sun: J2("sun"), grouper: J2("grouper") };
+    const S15 = createMenuScene({ W: W11, H: H8, look, boat: { tier: Number(params2.get("tier") || 0) }, hq: true, dev: dev2 });
+    const tFix = params2.has("t") ? Number(params2.get("t")) : null;
+    const scale = Number(params2.get("scale") || 10.5) * (H8 / 540);
+    window.__ms = { ready: false, progress: 0 };
+    let t02 = null, titleOk = params2.get("title") === "0";
+    const frame2 = (now11) => {
+      requestAnimationFrame(frame2);
+      if (!S15.ready) {
+        window.__ms.progress = S15.build(40);
+        g.fillStyle = "#f5fcff";
+        g.fillRect(0, 0, cv.width, cv.height);
+        return;
+      }
+      if (!titleOk) {
+        titleOk = warmFishTitle(null, scale, zk);
+        if (!titleOk) return;
+      }
+      if (t02 === null) t02 = now11;
+      const t = tFix ?? (now11 - t02) / 1e3;
+      S15.render(lg, t, { swoop: Number(params2.get("swoop") || 0), swoopKind: params2.get("kind") || "dive" });
+      g.imageSmoothingEnabled = false;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(lay, 0, 0, W11 * zk, H8 * zk);
+      if (params2.get("title") !== "0") {
+        g.setTransform(zk, 0, 0, zk, 0, 0);
+        const tt = params2.has("tt") ? Number(params2.get("tt")) : t;
+        drawFishTitle(g, W11 / 2, H8 * 0.2, scale, tt, { assemble: params2.get("asm") !== "0" });
+        g.setTransform(1, 0, 0, 1, 0, 0);
+      }
+      window.__ms = { ready: true, progress: 1, t, angler: S15.angler() };
+    };
+    requestAnimationFrame(frame2);
+  }
+  var init_menuscene2 = __esm({
+    "src/dev/menuscene.js"() {
+      init_canvas();
+      init_menuscene();
+      init_fishtitle();
+      init_character();
+    }
+  });
+
   // src/dev/newbiomes.js
   var newbiomes_exports = {};
   __export(newbiomes_exports, {
-    run: () => run21
+    run: () => run23
   });
   function makeGame4(W11, H8, params2, cam) {
     const noop = () => {
@@ -134708,7 +137116,7 @@ ${hearts} ${status}
     game.clock = new Clock(game);
     return game;
   }
-  function run21(params2) {
+  function run23(params2) {
     if (params2.get("mode") === "species") {
       runSpecies(params2);
       return;
@@ -135057,9 +137465,9 @@ ${hearts} ${status}
   // src/dev/online.js
   var online_exports = {};
   __export(online_exports, {
-    run: () => run22
+    run: () => run24
   });
-  function run22(params2) {
+  function run24(params2) {
     const W11 = 960, H8 = 540;
     const cv = document.getElementById("screen");
     cv.width = W11;
@@ -135193,9 +137601,9 @@ ${hearts} ${status}
   // src/dev/onlinebait.js
   var onlinebait_exports = {};
   __export(onlinebait_exports, {
-    run: () => run23
+    run: () => run25
   });
-  function run23() {
+  function run25() {
     const cv = document.getElementById("screen");
     const W11 = 960, H8 = 540;
     cv.width = W11;
@@ -135242,7 +137650,7 @@ ${hearts} ${status}
   // src/dev/panels.js
   var panels_exports = {};
   __export(panels_exports, {
-    run: () => run24
+    run: () => run26
   });
   function sampleState(params2) {
     const st = defaultState();
@@ -135412,7 +137820,7 @@ ${hearts} ${status}
     ctx3.fillStyle = "#d8c08a";
     for (let x = 0; x < W7; x += 2) ctx3.fillRect(x, Math.round(H4 - 40 - Math.sin(x * 0.01) * 6), 2, 60);
   }
-  function run24(params2) {
+  function run26(params2) {
     W7 = Number(params2.get("w")) || 960;
     H4 = Number(params2.get("h")) || 540;
     const cv = document.getElementById("screen");
@@ -135524,7 +137932,7 @@ ${hearts} ${status}
   // src/dev/pixui.js
   var pixui_exports = {};
   __export(pixui_exports, {
-    run: () => run25
+    run: () => run27
   });
   function bubbles(g, t) {
     const y0 = 262;
@@ -135591,7 +137999,7 @@ ${hearts} ${status}
     });
     [fakeUi.coinBump, fakeUi.gemBump, fakeUi.time] = keep;
   }
-  function run25() {
+  function run27() {
     const W11 = 480, H8 = 530, S15 = 3;
     const cv = document.getElementById("screen");
     cv.width = W11;
@@ -135625,12 +138033,12 @@ ${hearts} ${status}
       pixelGlassPlate(g, 360, 82, 30, {});
       drawAeroGlow(g, 420, 82, 20, "#fff6a0", 0.8);
       pixelRect(g, 270, 100, 40, 20, 4, "#e8fff0", { outline: "#3a9a5a", hi: "#ffffff", lo: "#bfe8cc" });
-      pixelShadow(g, 320, 100, 40, 20, 2, 2, { n: 2 });
+      pixelShadow(g, 320, 100, 40, 20, 2, 2, { r: 6 });
       pixelRect(g, 320, 100, 40, 20, 6, "#ffe8ea", { outline: "#d0485a", hi: "#ffffff" });
       g.strokeStyle = "#0a3e74";
       pixelRectPath(g, 370.5, 100.5, 39, 19, 12);
       g.stroke();
-      pixelHalo(g, 420, 100, 40, 20, 2, "#ffffff", 1);
+      pixelHalo(g, 420, 100, 40, 20, 4, "#ffffff", 1);
       pixelRect(g, 420, 100, 40, 20, 4, "#59c3ff", { outline: "#0b4a8a" });
       drawAeroLabel(g, "drawAeroLabel", 270, 130, {});
       drawBubble(g, 280, 170, 120, 30, { tailX: 270, tailY: 215 });
@@ -135659,9 +138067,9 @@ ${hearts} ${status}
   // src/dev/props.js
   var props_exports = {};
   __export(props_exports, {
-    run: () => run26
+    run: () => run28
   });
-  function run26(params2) {
+  function run28(params2) {
     const W11 = 960;
     const zoom2 = Number(params2.get("zoom") || 2);
     const dark = params2.get("bg") === "dark";
@@ -135805,9 +138213,9 @@ ${hearts} ${status}
   // src/dev/pxfx.js
   var pxfx_exports = {};
   __export(pxfx_exports, {
-    run: () => run27
+    run: () => run29
   });
-  async function run27(params2) {
+  async function run29(params2) {
     const cv = document.getElementById("screen") || document.body.appendChild(document.createElement("canvas"));
     cv.width = 960;
     cv.height = 540;
@@ -135907,9 +138315,9 @@ ${hearts} ${status}
   // src/dev/shell.js
   var shell_exports = {};
   __export(shell_exports, {
-    run: () => run28
+    run: () => run30
   });
-  function run28() {
+  function run30() {
     const W11 = 960, H8 = 540;
     const cv = document.getElementById("screen");
     cv.width = W11;
@@ -135957,7 +138365,7 @@ ${hearts} ${status}
   var species_exports2 = {};
   __export(species_exports2, {
     REF_LOOKS: () => REF_LOOKS,
-    run: () => run29
+    run: () => run31
   });
   function bg2(g, top, bot) {
     for (let y = 0; y < H5; y += 4) {
@@ -136010,7 +138418,7 @@ ${hearts} ${status}
       ...extra
     };
   }
-  function run29(params2) {
+  function run31(params2) {
     const cv = document.getElementById("screen");
     cv.width = W8;
     cv.height = H5;
@@ -136353,9 +138761,9 @@ ${hearts} ${status}
   // src/dev/ui6.js
   var ui6_exports = {};
   __export(ui6_exports, {
-    run: () => run30
+    run: () => run32
   });
-  function run30(params2) {
+  function run32(params2) {
     const cv = document.getElementById("screen") || document.body.appendChild(document.createElement("canvas"));
     cv.width = 960;
     cv.height = 540;
@@ -136434,7 +138842,7 @@ ${hearts} ${status}
   // src/dev/uiart.js
   var uiart_exports = {};
   __export(uiart_exports, {
-    run: () => run31
+    run: () => run33
   });
   function drawWindowChrome(g, r, o = {}) {
     drawAeroPanel(g, r.x, r.y, r.w, r.h, { title: o.title });
@@ -136747,7 +139155,7 @@ ${hearts} ${status}
     drawTooltip(g, bx, by, "Glowing worm: crawls over your icons. Rare fish love it!", { maxW: 150 });
     g.drawImage(getUiIcon("cursor_hand"), bx - 3, by);
   }
-  function run31(params2) {
+  function run33(params2) {
     const S15 = Number(params2.get("s") || 2);
     const cv = document.getElementById("screen");
     cv.width = W9;
@@ -136808,7 +139216,7 @@ ${hearts} ${status}
   // src/dev/voxfish.js
   var voxfish_exports = {};
   __export(voxfish_exports, {
-    run: () => run32
+    run: () => run34
   });
   function bg3(g, top, bot) {
     const a = top.match(/\w\w/g).map((h) => parseInt(h, 16)), b = bot.match(/\w\w/g).map((h) => parseInt(h, 16));
@@ -136833,7 +139241,7 @@ ${hearts} ${status}
     }
     return pts;
   }
-  function run32(params2) {
+  function run34(params2) {
     const cv = document.getElementById("screen");
     cv.width = W10;
     cv.height = H7;
@@ -137157,9 +139565,9 @@ ${hearts} ${status}
   // src/dev/voxui.js
   var voxui_exports = {};
   __export(voxui_exports, {
-    run: () => run33
+    run: () => run35
   });
-  function run33(params2) {
+  function run35(params2) {
     const cv = document.getElementById("screen");
     const W11 = 960, H8 = 540;
     cv.width = W11 * 2;
@@ -137239,9 +139647,9 @@ ${hearts} ${status}
   // src/dev/wardrobe.js
   var wardrobe_exports = {};
   __export(wardrobe_exports, {
-    run: () => run34
+    run: () => run36
   });
-  function run34(params2) {
+  function run36(params2) {
     const W11 = Number(params2.get("w") || 1360), H8 = Number(params2.get("h") || 800);
     const cv = document.getElementById("screen");
     cv.width = W11;
@@ -137279,7 +139687,7 @@ ${hearts} ${status}
   // src/dev/world.js
   var world_exports = {};
   __export(world_exports, {
-    run: () => run35
+    run: () => run37
   });
   function fakeGame(W11, H8, params2, tier) {
     const g = {
@@ -137409,7 +139817,7 @@ ${hearts} ${status}
     }
     requestAnimationFrame(frame2);
   }
-  function run35(params2) {
+  function run37(params2) {
     if (params2.get("view") === "ocean") {
       biomesReady.then(() => runOcean2(params2));
       return;
@@ -137569,6 +139977,7 @@ ${hearts} ${status}
     "./dev/chest.js": () => Promise.resolve().then(() => (init_chest2(), chest_exports)),
     "./dev/cineprops.js": () => Promise.resolve().then(() => (init_cineprops2(), cineprops_exports)),
     "./dev/fishpix.js": () => Promise.resolve().then(() => (init_fishpix(), fishpix_exports)),
+    "./dev/fishtitle.js": () => Promise.resolve().then(() => (init_fishtitle2(), fishtitle_exports)),
     "./dev/gallery.js": () => Promise.resolve().then(() => (init_gallery(), gallery_exports)),
     "./dev/grouper.js": () => Promise.resolve().then(() => (init_grouper2(), grouper_exports)),
     "./dev/host.js": () => Promise.resolve().then(() => (init_host2(), host_exports)),
@@ -137581,6 +139990,7 @@ ${hearts} ${status}
     "./dev/labgame.js": () => Promise.resolve().then(() => (init_labgame(), labgame_exports)),
     "./dev/lowpoly.js": () => Promise.resolve().then(() => (init_lowpoly2(), lowpoly_exports)),
     "./dev/mapview.js": () => Promise.resolve().then(() => (init_mapview(), mapview_exports)),
+    "./dev/menuscene.js": () => Promise.resolve().then(() => (init_menuscene2(), menuscene_exports)),
     "./dev/newbiomes.js": () => Promise.resolve().then(() => (init_newbiomes(), newbiomes_exports)),
     "./dev/online.js": () => Promise.resolve().then(() => (init_online(), online_exports)),
     "./dev/onlinebait.js": () => Promise.resolve().then(() => (init_onlinebait(), onlinebait_exports)),

@@ -104,6 +104,8 @@ export class Fishing {
     this.bossWin = null; // the boss victory overlay
     this.atMaxLine = false; this.maxK = 0; this.maxCool = 0; this.maxGhost = null; // [crate26] line length
     this.ffx = new FightFX(this); this.tipBuf = [0, 0, 0, 0]; // [fishui30]
+    // [feel35] the cast flight, how long the hook has been away, nibble line twitch, plop / cast cooldowns
+    this.castF = null; this.hiddenT = 99; this.ptrSeen = false; this.twitch = 0; this.plopCool = 0; this.landSkip = false;
   }
 
   // [crate26] Line length: reach in zones (line.js) and the deepest world y the hook may go (Infinity = no limit).
@@ -386,7 +388,12 @@ export class Fishing {
     if (!(this.state === 'idle' || this.state === 'nibble')) this.atMaxLine = false;
     this.maxK = damp(this.maxK, this.atMaxLine && this.hook.visible ? 1 : 0, 8, rdt);
 
-    const canHook = worldInput && !g.paused && !g.fishingDisabled && !this.cine?.blocksHook;
+    // [feel35] no hook (and no line flying to the top-left corner) until the pointer has been over the game once
+    if (!this.ptrSeen && (inp.inside || inp.external)) this.ptrSeen = true;
+    const canHook = worldInput && this.ptrSeen && !g.paused && !g.fishingDisabled && !this.cine?.blocksHook;
+    this.twitch = Math.max(0, this.twitch - rdt * 5);
+    this.plopCool = Math.max(0, this.plopCool - rdt);
+    const away = this.hiddenT; // how long the hook was put away before this frame
     // hook follows the cursor (during a bite the fish holds it and the mouse spins the gear)
     if (this.state === 'bite') {
       h.visible = true;
@@ -397,15 +404,22 @@ export class Fishing {
         // [crate26] the line only reaches so deep: past it the hook stops and the line goes taut
         const maxY = this.lineMaxY();
         const over = c.y > maxY + 1;
-        if (over && !this.atMaxLine && this.maxCool <= 0) this.onMaxLine();
+        if (over && !this.atMaxLine && this.maxCool <= 0 && !this.castF) this.onMaxLine();
         this.atMaxLine = over;
         this.maxGhost = over ? [c.x, c.y] : null;
-        h.x = c.x; h.y = Math.min(c.y, maxY) + h.dip;
+        const tx = c.x, ty = Math.min(c.y, maxY);
+        h.ax = tx; h.ay = ty; // [feel35] the aim (the camera follows it, not the lure in flight)
+        // [feel35] a fresh cast (the hook was put away for a while): wind-up, whip, the lure arcs out to the aim and plops in
+        if (this.state === 'idle' && !this.castF && away >= 0.5 && this.canFly(tx, ty)) this.startCast(tx, ty);
+        if (this.castF && this.stepCast(rdt, tx, ty)) { /* in flight: stepCast placed the hook */ }
+        else { h.x = tx; h.y = ty + h.dip; }
         h.av += ((px - h.x) * 0.02 - h.angle * 9 - h.av * 2.5) * dt * 10;
       } else if (this.state === 'idle') {
         h.visible = false;
       }
     } else h.visible = false;
+    if (!h.visible) this.castF = null;
+    this.hiddenT = h.visible ? 0 : this.hiddenT + rdt;
     h.angle = clamp(h.angle + h.av * dt, -0.9, 0.9);
     h.dip = damp(h.dip, 0, 6, dt);
     this.rodX = damp(this.rodX, h.x, 2.2, dt);
@@ -414,19 +428,23 @@ export class Fishing {
     this.prevHX = h.x;
 
     const surf = w.surfaceY;
-    const inWater = h.visible && (surf === null || surf === undefined || h.y > surf + 2);
+    const inWater = h.visible && !this.castF && (surf === null || surf === undefined || h.y > surf + 2);
     if (inWater && !this.wasInWater && h.visible && surf !== null && surf !== undefined && this.state === 'idle') {
-      this.sfx('cast', { vol: 0.6 });
-      this.particles.splash(h.x, surf, 0.25);
-      this.particles.foam?.(h.x, surf, 3, { spread: 4 });
-      this.particles.aeroBubbles?.(h.x, surf + 6, 3, { w: 3, sizes: [2, 2, 3] });
-      if (g.state?.stats) g.state.stats.casts++;
-      if (this.boat) this.setPose('cast', 0.45);
+      // [feel35] the lure is in: a cast flight already splashed; a quick return (the pointer crossed the hotbar, a panel
+      // closed) slips back in quietly; otherwise the dangling lure dips in with a small plop (rate-limited)
+      if (this.castPlopped) this.castPlopped = false;
+      else if (away > 0 && away < 0.5) { this.ffx.lureBubbles(h.x, h.y, 2); }
+      else if (this.plopCool <= 0) {
+        this.plopCool = 0.35;
+        this.sfx('splash_small', { vol: 0.35, pitch: 1.5 });
+        this.ffx.plop(h.x, 0.3);
+        if (g.state?.stats) g.state.stats.casts++;
+      }
     }
     this.wasInWater = inWater;
     const bait = g.currentBait();
     w.hook.x = h.x; w.hook.y = h.y;
-    w.hook.active = h.visible && canHook && this.state === 'idle';
+    w.hook.active = h.visible && canHook && this.state === 'idle' && !this.castF;
     w.hook.inWater = inWater;
     w.hook.bait = bait || BARE;
     w.hook.radiusMul = (this.stats?.baitRadius ?? 1) * (bait ? 1 : 0.6) * (0.85 + 0.15 * this.lureK());
@@ -462,6 +480,7 @@ export class Fishing {
       case 'box': this.updateBox(dt); break;
       default: break;
     }
+    if (this.ducked && this.state !== 'fight') { this.ducked = false; g.audio?.duck?.(1); } // [feel35] the music comes back
     if (this.zapLine) { this.zapLine.t += rdt; if (this.zapLine.t > this.zapLine.dur + 0.15) this.zapLine = null; }
     this.gear.update(rdt, this.state === 'fight' ? this.battle : this.state === 'box' && this.box?.gearMode === 'box' ? this.box : null);
     if ((this.state === 'idle' && h.visible) || this.state === 'nibble') { this.gear.warm(1); warmNukeButton(this, meterLayout(this)); warmMeter(this); } // cache the spin frames (+ the [nuke31] button) before a bite
@@ -470,6 +489,79 @@ export class Fishing {
     if (this.cine && this.cine.update(dt, rdt) === 'done') this.cine = null;
     if (this.lootPop && this.lootPop.update(rdt) === 'done') this.lootPop = null;
     this.updateLoops();
+  }
+
+  // ------------------------------------------------------------------ [feel35] the cast
+  // A fresh cast flies from the rod tip: a short wind-up (the angler's cast pose, skipped ahead so the whip lands on
+  // the throw), the lure arcs out (the line unspools behind it), plops in above the aim (a small pixel crown, beads,
+  // ripple lines, bubbles: no rings), then sinks to the aim. Fish only notice it once it has landed.
+  canFly(tx, ty) {
+    const s = this.world.surfaceY, b = this.boat;
+    if (s === null || s === undefined || !b || b.visible === false || !b.rodTip) return false;
+    if (this.game.ocean?.travelState || ty <= s + 2) return false;
+    // only when the surface and the rod are framed and the aim is not far below them (deep re-casts just slip in)
+    const v = this.cam?.view?.();
+    if (v && (s < v.y0 + 4 || ty - s > (v.y1 - v.y0) * 0.75)) return false;
+    return true;
+  }
+
+  startCast(tx, ty) {
+    const b = this.boat;
+    this.castF = { t: 0, wind: 0.2, fly: 0, sink: 0.26, x0: 0, y0: 0, ex: tx, ey: 0, sx: tx, sy: ty, stage: 'wind' };
+    this.setPose('cast', 0.95);
+    if (b) { b.pose = 'cast'; b.lastPose = 'cast'; b.poseT = 0.16; } // the whip (pose frame 4) lands as the lure leaves
+    const [rx, ry] = this.rodTip();
+    this.hook.x = rx; this.hook.y = ry + 6;
+    this.castPlopped = false;
+  }
+
+  // Moves the hook along the flight. Returns true while it owns the hook (wind-up, flight, sink).
+  stepCast(dt, tx, ty) {
+    const C = this.castF, h = this.hook;
+    C.t += dt;
+    const [rx, ry] = this.rodTip();
+    if (C.stage === 'wind') {
+      // the lure hangs off the rod tip, swinging back with the wind-up
+      h.x = rx - 3; h.y = ry + 5;
+      if (C.t >= C.wind) {
+        C.stage = 'fly'; C.t = 0;
+        C.x0 = rx; C.y0 = ry;
+        const s = this.ffx.levelAt(tx) ?? this.world.surfaceY;
+        C.ex = tx; C.ey = s;
+        const d = Math.hypot(tx - rx, s - ry);
+        C.fly = clamp(0.24 + d / 700, 0.26, 0.55);
+        C.apex = Math.min(ry, s) - clamp(14 + d * 0.22, 16, 70);
+        this.sfx('cast', { vol: 0.5, pitch: clamp(1.25 - d / 900, 0.85, 1.2) });
+      }
+      return true;
+    }
+    if (C.stage === 'fly') {
+      // aim drift during the flight bends the landing spot along with the pointer
+      C.ex = lerp(C.ex, tx, Math.min(1, dt * 6));
+      const u = clamp01(C.t / C.fly), e = u * (2 - u) * 0.35 + u * 0.65; // a touch of ease-out
+      const mx = (C.x0 + C.ex) / 2;
+      h.x = (1 - e) * (1 - e) * C.x0 + 2 * (1 - e) * e * mx + e * e * C.ex;
+      h.y = (1 - e) * (1 - e) * C.y0 + 2 * (1 - e) * e * C.apex + e * e * C.ey;
+      if (u >= 1) {
+        C.stage = 'sink'; C.t = 0; C.sx = h.x; C.sy = C.ey;
+        const d = Math.hypot(C.ex - C.x0, C.ey - C.y0), p = clamp(0.35 + d / 260, 0.35, 1);
+        this.ffx.plop(h.x, p);
+        this.particles.aeroBubbles?.(h.x, C.ey + 6, 2, { w: 3, sizes: [2, 2, 3] });
+        this.sfx('splash_small', { vol: 0.32 + p * 0.25, pitch: 1.45 - p * 0.3 });
+        this.game.water?.disturb?.(h.x, C.ey + 1, 0.3 + p * 0.3, 5);
+        this.plopCool = 0.35; this.castPlopped = true;
+        const st = this.game.state?.stats;
+        if (st) st.casts++;
+        h.av += (Math.random() - 0.5) * 3;
+      }
+      return true;
+    }
+    // sink: a quick ease down to the aim with a trickle of bubbles
+    const u = clamp01(C.t / C.sink), e = 1 - (1 - u) * (1 - u) * (1 - u);
+    h.x = lerp(C.sx, tx, e); h.y = lerp(C.sy + 2, ty, e) + h.dip;
+    if (Math.random() < dt * 30) this.ffx.lureBubbles(h.x, h.y - 3, 1);
+    if (u >= 1) this.castF = null;
+    return true;
   }
 
   // The tutorial's first casts must get a bite: if nothing is keen on the bait for a few seconds, a friendly 'intro'
@@ -553,6 +645,8 @@ export class Fishing {
         h.dip = 3 + rng.float(0, 2);
         h.av += rng.float(-2, 2);
         f.chompT = 0.15;
+        this.twitch = 1; // [feel35] the line twitches with each nibble
+        this.ffx.lureBubbles(h.x, h.y, 2);
         this.sfx('nibble', { pitch: rng.float(0.9, 1.2) });
         this.particles.bubbles(h.x, h.y, 2, { size: 1 });
         this.particles.ring?.(h.x, h.y, 0.25, 'rgba(230,250,255,0.5)', { flat: 1 });
@@ -571,7 +665,7 @@ export class Fishing {
         this.nibblePhase = 0.32;
         this.nibbled = false;
         this.nibbleT = rng.float(0.75, 1.5) / this.lureK(); // [pace16] was 0.45-1.1 s between nibbles
-        if (this.fakeBite && this.nibblesLeft === 1) { h.dip = 8; f.say('!', 0.4); this.sfx('nibble', { pitch: 0.7 }); this.fakeBite = false; }
+        if (this.fakeBite && this.nibblesLeft === 1) { h.dip = 8; this.twitch = 1.4; f.say('!', 0.4); this.sfx('nibble', { pitch: 0.7 }); this.cam?.rumble?.(0.6, 0.1); this.fakeBite = false; }
       } else {
         this.state = 'bite';
         this.game.water?.disturb?.(h.x, h.y, 0.9, 8); // [phase5:water] the strike
@@ -582,6 +676,12 @@ export class Fishing {
         f.feel('determined', 1);
         f.chompT = 0.3;
         this.sfx('bite');
+        this.sfx('splash_small', { vol: 0.4, pitch: 0.75 }); // [feel35] the strike: a hit-stop, a rumble and a low splash under the bite
+        this.cam?.hitstop?.(0.08);
+        this.cam?.rumble?.(1.6, 0.26);
+        this.shake(2);
+        this.twitch = 1.6;
+        this.ffx.lureBubbles(h.x, h.y, 5);
         this.particles.bubbles(h.x, h.y, 6);
         this.particles.aeroBubbles?.(h.x, h.y, 4, { w: 4, sizes: [2, 3, 3, 4] });
         this.particles.ringWave?.(h.x, h.y, 16, '#ffe27a', { life: 0.3, w: 2 });
@@ -611,6 +711,7 @@ export class Fishing {
     f.feel('determined', 0.2);
     this.focusCam(lerp(f.x, h.x, 0.5), f.y, this.fightZoom() * 0.9, 1.8);
     h.dip = Math.max(h.dip, 4 + tug + Math.sin(this.t * 40) * 2);
+    this.twitch = Math.max(this.twitch, 0.25 + tug / 6); // [feel35] the line thrums while it tugs
     if (rng.chance(dt * 14)) this.particles.bubbles(h.x, h.y, 1, { size: 1 });
     const click = (inp.pressed || inp.keyPressed?.(' ')) && !g.ui?.blocking && canHook !== false;
     if (click) { inp.consume?.(); this.setHook(false); return; }
@@ -663,6 +764,8 @@ export class Fishing {
     cam?.setLetterbox?.(true);
     cam?.slowmo?.(f.boss ? 0.35 : 0.3, f.boss ? 1.4 : 0.85); // [pace16] a longer, softer hook-set beat (was 0.22 for 0.55 s)
     cam?.flash?.('#e8fbff', 0.35);
+    cam?.hitstop?.(0.05); // [feel35] the hook bites in: a beat of weight, then the slow-mo punch-in
+    cam?.rumble?.(2.2, 0.3);
     this.shake(5);
     this.sfx('hookset');
     this.sfx('splash_small', { vol: 0.6, pitch: 0.8 });
@@ -711,6 +814,8 @@ export class Fishing {
     this.ffx.fight(B, dt); // [fishui30] splashes / bubbles timed to its pulls
     this.tension = B.tension;
     f.controlled = true;
+    this.fightFeel(B, rdt); // [feel35]
+    this.ducked = true;
     // centred: soft ticks that climb with the steady streak
     if (B.inZone && !B.beat && !B.stunned && B.mode !== 'hookset') {
       this.tickT -= rdt;
@@ -751,14 +856,53 @@ export class Fishing {
     else this.fail(r);
   }
 
+  // [feel35] Per-frame fight feel: the marker as drawn eases after the real one (a crit snap / backfire kick / chomp
+  // slides instead of teleporting), the music ducks under the fight and swells back as the catch nears (a rising
+  // tick at 80 / 85 / 90 / 95 %), and the line creaks louder and faster while it is about to get away.
+  fightFeel(B, rdt) {
+    B.mShow = B.mShow === undefined ? B.marker : damp(B.mShow, B.marker, 22, rdt);
+    B.zoneFlash = Math.max(0, (B.zoneFlash || 0) - rdt * 4);
+    const near = clamp01((B.progress - 0.75) / 0.22);
+    this.game.audio?.duck?.(B.boss ? 0.8 : 0.62 + 0.38 * near, 0.55);
+    // the swell: ticks rising in pitch as the bar passes 80, 85, 90, 95 %
+    const step = Math.floor((B.progress - 0.8) / 0.05);
+    if (B.nearStep === undefined) B.nearStep = -1;
+    if (step > B.nearStep && step >= 0 && step <= 3 && !B.boss?.shielded) {
+      B.nearStep = step;
+      this.sfx('timing_good', { vol: 0.22 + step * 0.06, pitch: 1.15 + step * 0.17 });
+      B.zoneFlash = Math.max(B.zoneFlash, 0.5);
+    } else if (step < B.nearStep - 1) B.nearStep = step + 1; // slipped back a good way: it can play again
+    // about to lose it: creaks speeding up, a small rumble, HOLD ON! once
+    if (B.loseT > 0.45) {
+      this.loseCue = (this.loseCue ?? 0) - rdt;
+      if (this.loseCue <= 0) {
+        const k = clamp01(B.loseT / 2.6);
+        this.loseCue = 0.75 - k * 0.45;
+        this.sfx('slack_warn', { vol: 0.35 + k * 0.35, pitch: 0.75 + k * 0.4 });
+        this.cam?.rumble?.(0.6 + k, 0.15);
+        if (!B.holdOnSaid) {
+          B.holdOnSaid = true;
+          const L = meterLayout(this);
+          this.titles.pop(B.marker < 0 ? 'SPIN! HOLD ON!' : 'EASE OFF!', L.cx, L.cy - L.h - 40 * L.S, '#ffd23a', { scale: 1.6 });
+        }
+      }
+    } else { this.loseCue = 0; if (B.loseT <= 0.05) B.holdOnSaid = false; }
+  }
+
   // ------------------------------------------------------------------ battle callbacks (juice) [simple24]
   fishScreen() { const f = this.fish; return f ? this.toScreen(f.x, f.y) : [this.W / 2, this.H / 2]; }
   btnPos() { const b = meterLayout(this).btn; return [b.cx, b.cy]; }
 
   // the marker entered / left the sweet zone
+  // [feel35] no chatter while it hovers on the edge: a cue only after the marker stayed on the other side a moment
   onZone(inside) {
-    if (inside) { this.sfx('timing_good', { vol: 0.3, pitch: 1.4 }); this.gear.flashOn('#8be04a', 0.35); }
-    else this.sfx('reel_tick', { vol: 0.35, pitch: 0.6 });
+    const B = this.battle, t = this.t;
+    if (!B) return;
+    const since = t - (B.zoneCueT ?? -9);
+    B.zoneCueT = t;
+    if (inside) {
+      if (since > 0.3) { this.sfx('timing_good', { vol: 0.28, pitch: 1.4 }); this.gear.flashOn('#8be04a', 0.35); B.zoneFlash = 1; }
+    } else if (since > 0.3 && !B.beat && !B.stunned) this.sfx('reel_tick', { vol: 0.3, pitch: 0.6 });
   }
 
   onLungeWarn(L) {
@@ -774,6 +918,7 @@ export class Fishing {
     this.particles.bubbleTrail?.(f.x, f.y, Math.cos(this.battle?.away ?? 0) * -L.dir * 90, 0, { n: 6 });
     this.particles.wake?.(f.x, f.y, this.battle?.away ?? 0, 4);
     this.ffx.lunge(this.battle, L); // [fishui30]
+    this.cam?.rumble?.(1.3, 0.22); // [feel35]
     this.shake(3);
     this.meterShake = 0.6;
   }
@@ -803,6 +948,9 @@ export class Fishing {
   // a press outside the beat: the button wobbles (no charge spent)
   onShockFizzle(why) {
     this.btnDenied = 1;
+    // [feel35] mashing Space: one buzz and one WAIT FOR IT per ~0.9 s (was one per press)
+    if (this.t - (this.fizzleT ?? -9) < 0.9) return;
+    this.fizzleT = this.t;
     this.sfx('ui_error', { vol: 0.3 });
     if (why === 'wait' && this.battle?.charges > 0) {
       const [bx, by] = this.btnPos();
@@ -849,6 +997,8 @@ export class Fishing {
     this.ffx.shock(grade, chain); // [fishui30] electric pixel sparks crackling through the water
     this.cam?.flash?.(crit ? '#fff6c0' : '#bff8ff', crit ? 0.4 : 0.22);
     this.cam?.punch?.(f.x, f.y, crit ? 0.1 : 0.05, 0.3);
+    this.cam?.hitstop?.(crit ? 0.1 : 0.045); // [feel35] the impact lands with weight, then (crit) the slow-mo
+    this.cam?.rumble?.(crit ? 2.6 : 1.4, crit ? 0.38 : 0.2);
     if (crit) this.cam?.slowmo?.(0.35, 0.35);
     this.shake(crit ? 10 : 5);
     this.sfx(crit ? 'thunder' : 'glitch', { vol: crit ? 0.6 : 0.5, pitch: crit ? 1.3 : 1.2 });
@@ -881,6 +1031,7 @@ export class Fishing {
     this.sfx('static_burst', { vol: 0.7, pitch: 0.6 });
     this.sfx('timing_miss');
     this.shake(5);
+    this.cam?.rumble?.(1.8, 0.25); // [feel35]
     this.cam?.flash?.('#ff9a8a', 0.18);
     this.btnBad = 1; this.btnPress = 0.6;
     this.gear.flashOn('#ff4f5e', 1);
@@ -1120,13 +1271,41 @@ export class Fishing {
       this.box.drawWorld(ctx);
     } else if (h.visible) {
       const [rx, ry] = this.rodTip();
-      this.drawRope(ctx, rx, ry, h.x, h.y - 5, this.state === 'bite' && this.hs ? 0.5 : this.maxK > 0.5 ? 1 : 0.2, false);
+      const C = this.castF; // [feel35] the line runs out straighter behind a flying lure
+      this.drawRope(ctx, rx, ry, h.x, h.y - 5, C ? (C.stage === 'fly' ? 0.72 : C.stage === 'wind' ? 0.9 : 0.45) : this.state === 'bite' && this.hs ? 0.5 : this.maxK > 0.5 ? 1 : 0.2, false);
+      this.drawAim(ctx); // [feel35]
       if (this.maxK > 0.02) this.drawMaxLineWorld(ctx); // [crate26]
       this.drawHookAndBait(ctx);
       if (this.boxHover) drawBoxHover(ctx, this, this.boxHover);
     }
     this.ffx.draw(ctx); // [fishui30] splash crowns, droplets, bubbles, sparks, kelp
     if (!this.hostCine) this.drawCinematicWorld(ctx);
+  }
+
+  // [feel35] Aim preview: where the lure meets the water - a dangling lure above the surface, or a cast in flight. Two
+  // tiny foam dashes and a bead on the live waterline, crisp in screen pixels, pulsing softly. No rings.
+  drawAim(ctx) {
+    const h = this.hook, C = this.castF, s = this.world.surfaceY;
+    if (s === null || s === undefined || this.state !== 'idle') return;
+    let x;
+    if (C && C.stage !== 'sink') x = C.stage === 'fly' ? C.ex : h.ax ?? h.x;
+    else if (!C && h.y < s + 2 && (h.ay ?? h.y) < s + 2) x = h.x; // dangling in the air above the water
+    else return;
+    if (!Number.isFinite(x)) return;
+    const lv = this.ffx.levelAt(x) ?? s;
+    const m = ctx.getTransform(), Z = Math.max(1, Math.round(Math.hypot(m.a, m.b)));
+    const X = Math.round(m.a * x + m.e), Y = Math.round(m.d * lv + m.f);
+    const a = (C ? 0.85 : 0.55) * (0.7 + 0.3 * Math.sin(this.t * 7));
+    const g = Math.max(2, Math.round(2.5 * Z)), dw = Math.max(2, Math.round(2 * Z));
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#0c3a52';
+    ctx.fillRect(X - g - dw, Y, dw, 1); ctx.fillRect(X + g, Y, dw, 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(X - g - dw, Y - 1, dw, 1); ctx.fillRect(X + g, Y - 1, dw, 1);
+    ctx.fillRect(X, Y - 2 - (Math.floor(this.t * 4) % 2), 1, 1);
+    ctx.restore();
   }
 
   // [fishui30] The flexing rod tip: a short graphite curve from the rod's tip to the bent tip (screen pixels).
@@ -1210,7 +1389,7 @@ export class Fishing {
     const sag = (1 - T) * Math.min(40, d * 0.18);
     const B = this.battle;
     // line vibration: buzzes with tension, thrums during surges
-    const amp = fight ? Math.max(0, T - 0.6) * 5 + (B?.surging && !B.stunned ? 0.8 : 0) + (B?.stunned ? 0.7 : 0) + (this.ffx?.lineBuzz || 0) : 0; // [fishui30] buzzes with the strain
+    const amp = fight ? Math.max(0, T - 0.6) * 5 + (B?.surging && !B.stunned ? 0.8 : 0) + (B?.stunned ? 0.7 : 0) + (this.ffx?.lineBuzz || 0) : this.twitch * 1.4; // [fishui30] buzzes with the strain; [feel35] twitches with a nibble
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + sag;
     // [phase4:zoom] the line is plotted in screen space through the current transform: a crisp 1 px line at any
     // camera zoom (world-space 1x1 dots would turn into fat blocks when zoomed in)

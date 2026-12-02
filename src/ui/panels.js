@@ -33,7 +33,7 @@ import { clamp, hash2 } from '../core/math.js';
 import { drawText, measureText, wrapText } from '../gfx/font.js';
 import { getUiIcon } from '../gfx/uiicons.js';
 import {
-  AERO, aeroSurface, aeroCached, drawAeroButton, drawAeroBar, drawAeroBubble, drawGlossOrb, toneOf, toneFrom, aeroText, drawSparkle,
+  AERO, aeroSurface, aeroCached, pixelRoundFill, drawAeroButton, drawAeroBar, drawAeroBubble, drawGlossOrb, toneOf, toneFrom, aeroText, drawSparkle,
   uiFont, fitFont, capH, pixelBubble, pixelBubbleCanvas, circleInsets,
 } from './aero.js';
 
@@ -374,8 +374,7 @@ export function drawSlider(ctx, x, y, w, value, opts = {}) {
   }
   const hot = opts.hover || opts.down;
   if (hot) {
-    ctx.fillStyle = 'rgba(191,244,255,0.55)';
-    ctx.fillRect(kx - 5, y, 11, 15);
+    pixelRoundFill(ctx, kx - 6, y, 13, 15, 'pill', 'rgba(191,244,255,0.55)'); // [round35] round hover glow
   }
   // [bubble34] a round pixel bubble thumb (13 px; squashed one pixel row while dragged)
   const thumbT = { ...toneOf('white'), bot: hot ? '#bfeaff' : '#a8d8f0', edge: '#0a3e74' };
@@ -483,8 +482,7 @@ export function drawTab(ctx, x, y, w, h, opts = {}) {
 export function drawPlank(ctx, x, y, w, h, opts = {}) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   const tone = opts.tone === 'dark' ? 'dark' : 'aqua';
-  ctx.fillStyle = 'rgba(191,244,255,0.25)';
-  ctx.fillRect(x + 4, y - 1, w - 8, h + 2);
+  pixelRoundFill(ctx, x + 1, y - 1, w - 2, h + 2, 'pill', 'rgba(191,244,255,0.25)'); // [round35] round halo
   ctx.drawImage(aeroCached(`plank|${w}|${h}|${tone}`, () => aeroSurface(w, h, { tone, r: Math.floor(h / 2), gloss: 0.8, glossH: Math.round(h * 0.46), curve: 2, rim: 0.85, glow: 0.7, sparkle: w > 50 ? 1 : 0 })), x, y);
   if (opts.label) {
     const font = fitFont(opts.label, 'normal', w - 12, h - 8); // [phase6:ui]
@@ -549,13 +547,14 @@ export function drawFrame(ctx, x, y, w, h, opts = {}) {
   if (w >= 14 && h >= 14) {
     const c = aeroCached(`frame|${w}|${h}|${style}`, () => {
       const outer = aeroSurface(w, h, { tone: FRAME_TONE[style], r: 6, gloss: 0.6, glossH: Math.round(h * 0.4), curve: 3, rim: 0.9, glow: 0.6, sparkle: 2 });
-      const cc = withHole(outer, fw, fw, w - fw * 2, h - fw * 2, 2, null);
+      const cc = withHole(outer, fw, fw, w - fw * 2, h - fw * 2, 4, null);
       const g = ctxOf(cc);
-      // inner lip: a dark edge so the picture sits inside the glass
+      // inner lip: a dark edge so the picture sits inside the glass ([round35] stops short of the round hole corners)
+      const q = 3;
       g.fillStyle = style === 'gold' ? 'rgba(90,50,4,0.7)' : 'rgba(10,60,110,0.6)';
-      g.fillRect(fw, fw - 1, w - fw * 2, 1); g.fillRect(fw - 1, fw, 1, h - fw * 2);
+      g.fillRect(fw + q, fw - 1, w - fw * 2 - q * 2, 1); g.fillRect(fw - 1, fw + q, 1, h - fw * 2 - q * 2);
       g.fillStyle = 'rgba(255,255,255,0.8)';
-      g.fillRect(fw, h - fw, w - fw * 2, 1); g.fillRect(w - fw, fw, 1, h - fw * 2);
+      g.fillRect(fw + q, h - fw, w - fw * 2 - q * 2, 1); g.fillRect(w - fw, fw + q, 1, h - fw * 2 - q * 2);
       return cc;
     });
     ctx.drawImage(c, x, y);

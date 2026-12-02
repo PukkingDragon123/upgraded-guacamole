@@ -16,7 +16,7 @@ import { PixelBuffer } from '../gfx/pixel.js';
 import { VoxelModel, renderVoxels } from '../gfx/voxel.js';
 import { drawText, measureText, wrapText } from '../gfx/font.js';
 import { drawButton } from './panels.js';
-import { AERO, fmtAero, aeroCached, aeroSurface, drawAeroFrame, toneFrom, drawSunFlare, drawArcLines, drawAeroBubble, drawAeroLabel, drawAeroCard, drawAeroBar, drawSparkle } from './aero.js';
+import { AERO, fmtAero, aeroCached, aeroSurface, drawAeroFrame, toneFrom, drawSunFlare, drawArcLines, drawAeroBubble, drawAeroLabel, drawAeroCard, drawAeroBar, drawSparkle, pixelRectPath, pixelRoundFill, pixelHalo, pixelBubble } from './aero.js'; // [round35]
 import { getUiIcon } from '../gfx/uiicons.js';
 import { SKILLS } from '../game/skills.js';
 import { LAB_BY_ID, ROOT_ID, nodeFor, labStatus, labCheck, labProgress, fishLabel, questGateInfo } from '../game/lab.js';
@@ -1702,12 +1702,11 @@ export class MapPanel {
 
     // ------------------------------------------------ frame
     const FR = drawAeroFrame(ctx, r.x, r.y, r.w, r.h, { seed: 17 });
-    ctx.fillStyle = '#0b4a8a';
-    ctx.fillRect(view.x - 1, view.y - 1, view.w + 2, view.h + 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillRect(view.x - 1, view.y + view.h, view.w + 2, 1);
+    // [round35] the map view is a rounded well: dark rim, a light lip under it, a rounded clip
+    pixelRoundFill(ctx, view.x - 1, view.y - 1, view.w + 2, view.h + 2, 8, '#0b4a8a');
+    pixelHalo(ctx, view.x - 1, view.y, view.w + 2, view.h + 1, 8, 'rgba(255,255,255,0.85)', 1);
     ctx.save();
-    ctx.beginPath(); ctx.rect(view.x, view.y, view.w, view.h); ctx.clip();
+    pixelRectPath(ctx, view.x, view.y, view.w, view.h, 7); ctx.clip();
     const night = !!g.clock?.isNight?.();
     ctx.drawImage(backdrop(view.w, view.h, night), view.x, view.y);
 
@@ -2142,7 +2141,9 @@ export class MapPanel {
     const [ax, ay] = bk.anchors[i];
     const sw = Math.floor((w - 6) / 2), sh = Math.floor((h - 6) / 2);
     const sx = clamp(Math.round(ax - sw / 2), 0, bk.W - sw), sy = clamp(Math.round(ay - sh / 2 - (L.focus[1] > SEA ? 4 : 0)), 0, bk.H - sh);
-    ctx.drawImage(aeroCached(`mappc|${w}|${h}`, () => aeroSurface(w, h, { tone: 'white', r: 5, gloss: 0.4, glossH: 10, rim: 0.9, glow: 0.4 })), x, y);
+    ctx.drawImage(aeroCached(`mappc|${w}|${h}`, () => aeroSurface(w, h, { tone: 'white', r: 6, gloss: 0.4, glossH: 10, rim: 0.9, glow: 0.4 })), x, y);
+    ctx.save();
+    pixelRectPath(ctx, x + 3, y + 3, sw * 2, sh * 2, 4); ctx.clip(); // [round35] the photo sits in a rounded window
     ctx.drawImage(backdrop(sw * 2, sh * 2, false), x + 3, y + 3);
     ctx.drawImage(bk.canvas, sx, sy, sw, sh, x + 3, y + 3, sw * 2, sh * 2);
     const gl = bk.glows[i];
@@ -2174,6 +2175,7 @@ export class MapPanel {
     // glossy glass over the photo
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.fillRect(x + 3, y + 3, w - 6, Math.round((h - 6) * 0.38));
+    ctx.restore();
   }
 
   drawCard(ctx, ui, rc, L, t) {
@@ -2265,8 +2267,8 @@ export class MapPanel {
         const isOpen = this.unlocked(D.id), isSel = this.sel === D.id, isHere = D.id === this.current();
         const hv = !this.sail && ui.hover(rr);
         if (hv) { this.listHover = D.id; ui.tip = null; }
-        if (isSel || hv) { ctx.fillStyle = rgba(isSel ? D.color : '#ffffff', isSel ? 0.28 : 0.35); ctx.fillRect(rr.x, rr.y, rr.w, rr.h); }
-        if (isOpen) { ctx.fillStyle = shade(D.color, -0.45); ctx.fillRect(x + 1, ry + 2, 7, 7); ctx.fillStyle = D.color; ctx.fillRect(x + 2, ry + 3, 5, 5); ctx.fillStyle = mix(D.color, '#ffffff', 0.6); ctx.fillRect(x + 3, ry + 4, 2, 1); }
+        if (isSel || hv) pixelRoundFill(ctx, rr.x, rr.y, rr.w, rr.h, 'pill', rgba(isSel ? D.color : '#ffffff', isSel ? 0.28 : 0.35)); // [round35]
+        if (isOpen) pixelBubble(ctx, x + 4.5, ry + 5.5, 3.5, { tint: D.color, iris: false }); // [round35] a round swatch
         else ctx.drawImage(getUiIcon('lock'), x, ry + 1);
         drawText(ctx, D.name, x + 12, ry + 2, { color: isOpen ? INK : AERO.inkFaint });
         const right = isHere ? 'HERE' : `${formatCommas(D.depth)} M`;

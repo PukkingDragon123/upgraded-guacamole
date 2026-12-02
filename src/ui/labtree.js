@@ -23,7 +23,7 @@ import { PixelBuffer } from '../gfx/pixel.js';
 import { drawText, measureText, wrapText } from '../gfx/font.js';
 import { getUiIcon } from '../gfx/uiicons.js';
 import { alagardReady, alagardBitmap } from '../gfx/alagard.js';
-import { aeroSurface, aeroCached, toneFrom, drawAeroBubble, drawSparkle, drawAeroBar, fmtAero, drawAeroGlow } from './aero.js';
+import { aeroSurface, aeroCached, toneFrom, drawAeroBubble, drawSparkle, drawAeroBar, fmtAero, drawAeroGlow, pixelRoundFill, pixelShadow, drawPixelBrackets } from './aero.js'; // [round35]
 import {
   LAB_NODES, LAB_BY_ID, BRANCHES, BRANCH_ORDER, ROOT_ID, EFFECT_INFO, BOAT_ORDER, LAB_R1, LAB_NODE, LAB_ROOT, LAB_EXTENT,
   ensureLab, labCheck, labTime, labProgress, labRemaining, labQueued, labSlots, instantCost, instantFinish, cancelResearch,
@@ -892,7 +892,7 @@ export class LabTree {
     const x = Math.round(this.X(0)), y = Math.round(this.Y(0) + Math.sin(t * 1.6) * 1.5 * z);
     // a halo of light behind the hub, then a soft drop shadow
     drawAeroGlow(ctx, x, y, S * 0.9, '#bfffd0', 0.22 + 0.06 * Math.sin(t * 1.7));
-    ctx.fillStyle = 'rgba(2,20,52,0.35)'; ctx.fillRect(x - Math.round(S * 0.38), y + Math.round(S / 2) + 2, Math.round(S * 0.76), Math.max(2, Math.round(S * 0.06)));
+    pixelRoundFill(ctx, x - Math.round(S * 0.38), y + Math.round(S / 2) + 1, Math.round(S * 0.76), Math.max(3, Math.round(S * 0.06) + 1), 'pill', 'rgba(2,20,52,0.35)'); // [round35]
     const tile = nodeTile(S, 'root', null);
     ctx.drawImage(tile, x - S / 2 - tile.pad, y - S / 2 - tile.pad);
     this.shine(ctx, x, y, S, 0.4, 2.6);
@@ -949,7 +949,7 @@ export class LabTree {
       const txt = B.name.toUpperCase();
       const gr = 3.5, w = measureText(txt, 'big') + 22, h = 17;
       const x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
-      ctx.fillStyle = 'rgba(2,20,52,0.3)'; ctx.fillRect(x + 3, y + h, w - 6, 2);
+      pixelShadow(ctx, x, y, w, h, 0, 2, { r: 5, alpha: 0.3, color: '#021434' }); // [round35]
       ctx.drawImage(aeroSurface(w, h, { tone: toneFrom(col), r: 5, gloss: 0.8, glossH: 7, curve: 1, rim: 0.85, glow: 0.6 }), x, y);
       const g = gemTex(gr, mix(col, '#ffffff', 0.25), GEM_CUT[b]);
       ctx.drawImage(g, Math.round((x + 9 - g.width / 2) * 2) / 2, Math.round((y + h / 2 - g.height / 2) * 2) / 2);
@@ -986,15 +986,8 @@ export class LabTree {
   // selection marker: four pixel corner brackets that breathe in and out (no rings)
   drawBrackets(ctx, x, y, S, col = '#ffffff') {
     const o = Math.round(S / 2 + 3 + Math.abs(Math.sin(this.t * 4)) * 3), l = Math.max(5, Math.round(S * 0.2)), w = 2;
-    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const cx = x + sx * o, cy = y + sy * o;
-      ctx.fillStyle = '#062a50';
-      ctx.fillRect(Math.min(cx, cx - sx * l) - 1, cy - (sy > 0 ? w : 0) - 1, l + 2, w + 2);
-      ctx.fillRect(cx - (sx > 0 ? w : 0) - 1, Math.min(cy, cy - sy * l) - 1, w + 2, l + 2);
-      ctx.fillStyle = col;
-      ctx.fillRect(Math.min(cx, cx - sx * l), cy - (sy > 0 ? w : 0), l, w);
-      ctx.fillRect(cx - (sx > 0 ? w : 0), Math.min(cy, cy - sy * l), w, l);
-    }
+    void l; void w;
+    drawPixelBrackets(ctx, x - o, y - o, o * 2, o * 2, 0, { col, ink: '#062a50' }); // [round35] the shared rounded brackets
   }
 
   drawNode(ctx, nd) {
@@ -1016,7 +1009,7 @@ export class LabTree {
     const f = Math.max(2.5, Math.round(S * 0.135 * 2) / 2), iw = S - f * 2;
     const afford = s === 'available' && (() => { const c = labCheck(st, nd, this.game.stats); return c.paid && c.gateOk; })();
     // pixel drop shadow
-    ctx.fillStyle = 'rgba(2,20,52,0.32)'; ctx.fillRect(x - Math.round(S * 0.36), y0 + S + 1, Math.round(S * 0.72), Math.max(2, Math.round(S * 0.07)));
+    pixelRoundFill(ctx, x - Math.round(S * 0.36), y0 + S, Math.round(S * 0.72), Math.max(3, Math.round(S * 0.07) + 1), 'pill', 'rgba(2,20,52,0.32)'); // [round35]
     const look = s === 'done' ? 'done' : s === 'researching' || s === 'queued' ? 'brew' : 'open';
     if (s === 'available' && !sealed) drawAeroGlow(ctx, x, y, S * 0.85, col, (afford ? 0.22 : 0.12) + 0.08 * Math.sin(t * 2.4 + A.ph));
     else if (s === 'done') drawAeroGlow(ctx, x, y, S * 0.7, col, 0.14);
@@ -1383,7 +1376,7 @@ export class LabTree {
     const r = this.cardRect = { x, y, w: W, h: H };
     ctx.save();
     ctx.globalAlpha *= k;
-    ctx.fillStyle = 'rgba(2,26,56,0.35)'; ctx.fillRect(x + 4, y + 5, W, H);
+    pixelShadow(ctx, x, y, W, H, 4, 5, { r: 8, alpha: 0.35, color: '#021a38' }); // [round35]
     ctx.drawImage(aeroSurface(W, H, { tone: 'frost', r: 8, gloss: 0.35, glossH: 30, curve: 2, rim: 0.9, glow: 0.4, glowColor: '#bfeaff', bubbles: 3, seed: 11 }), x, y);
     ctx.drawImage(aeroSurface(W - 8, HEAD - 4, { tone: hidden ? { top: '#2a3a52', mid: '#121c2c', bot: '#05080e', edge: '#000000', a: [1, 1] } : toneFrom(col), r: 6, gloss: hidden ? 0.25 : 0.75, glossH: 22, curve: 2, rim: 0.85, glow: 0.5, streak: true, seed: 5 }), x + 4, y + 4);
     // [phase9:ui] ornate card: a fine branch-coloured inner trim, corner gems, light behind the hero tile

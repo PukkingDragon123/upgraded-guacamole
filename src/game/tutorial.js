@@ -1320,9 +1320,10 @@ export class Tutorial {
       if (m) ctx.drawImage(m, Math.round(cx + Math.cos(a) * rr - m.width / 2), Math.round(cy + Math.sin(a) * rr - m.height / 2));
     } else if (kind === 'key') {
       const w = 30, h = 13, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2 + (Math.sin(t * 8) > 0.6 ? 1 : 0));
-      ctx.fillStyle = ink; ctx.fillRect(x, y + 1, w, h);
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 1, y, w - 2, h - 1);
-      ctx.fillStyle = '#d8eefa'; ctx.fillRect(x + 1, y + h - 4, w - 2, 3);
+      // [round35] a rounded pixel keycap
+      AE.pixelRoundFill(ctx, x, y + 1, w, h, 4, ink);
+      AE.pixelRoundFill(ctx, x + 1, y, w - 2, h - 1, 3, '#ffffff');
+      AE.pixelRoundFill(ctx, x + 2, y + h - 4, w - 4, 3, 2, '#d8eefa');
       drawText(ctx, 'SPACE', cx, y + 3, { font: 'small', align: 'center', color: ink });
       if (Math.sin(t * 8) > 0.6) AE.drawSparkle?.(ctx, x + w - 2, y, 2, 1, '#7ff0ff');
     } else if (kind === 'move') {
@@ -1363,9 +1364,9 @@ export class Tutorial {
     const d = Math.round(2 * k);
     for (let q = 0; q < n; q++) {
       const x = x0 + q * gap;
-      if (q < i) { ctx.fillStyle = '#5ad84a'; ctx.fillRect(x - d, y - d, d * 2 + 1, d * 2 + 1); ctx.fillStyle = '#d8ffc0'; ctx.fillRect(x - d + 1, y - d, d, 1); }
+      if (q < i) AE.pixelBubble(ctx, x + 0.5, y + 0.5, d + 0.5, { tone: 'green', iris: false }); // [round35] round done dots
       else if (q === i) { const p = 1 + Math.round(Math.abs(Math.sin(this.dotAnim * 4))); AE.drawGlossOrb?.(ctx, x, y, (3 + p * 0.5) * k, '#2fd3e8'); }
-      else { ctx.fillStyle = 'rgba(19,48,78,0.25)'; ctx.fillRect(x - 1, y - 1, 3, 3); }
+      else AE.pixelRoundFill(ctx, x - 1, y - 1, 3, 3, 'pill', 'rgba(19,48,78,0.25)');
     }
     ctx.restore();
   }

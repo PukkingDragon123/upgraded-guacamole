@@ -2,6 +2,11 @@
 // Works in SCREEN coordinates (what the player physically does with the mouse), so it is unaffected
 // by camera zoom. The centre is the centroid of the last ~0.4 s of samples, which settles on the
 // middle of whatever loop the player is drawing and follows it when the loop drifts around.
+// [feel35] A second, centre-free estimate: how fast the pointer's heading turns (a circle turns its heading 360 degrees
+// per lap). Measured around a centroid that is still sitting on the loop's rim, the first quarter turn after you start
+// circling read at about half speed with a tiny radius (a dead start); the heading rate and the curvature radius
+// (speed / turn rate) are right from the second frame, so for the first WINDOW seconds of a movement the larger
+// agreeing estimate wins.
 
 import { TAU, clamp, clamp01, damp } from '../core/math.js';
 
@@ -28,6 +33,7 @@ export class Crank {
     this.turns = 0; // signed revolutions since reset
     this.stun = 0; // seconds the crank is jammed (projectile hits)
     this.da = 0;
+    this.px = x; this.py = y; this.prevH = null; // [feel35] heading tracker
   }
 
   get active() { return this.power > 0.12; }
@@ -59,6 +65,29 @@ export class Crank {
       if (Math.abs(da) > 2.7) da = 0; // ambiguous half-turn: ignore
     }
     this.prevA = r > MIN_R ? a : null;
+    // [feel35] the heading turn rate and the curvature radius
+    const mvx = x - this.px, mvy = y - this.py, ml = Math.hypot(mvx, mvy);
+    this.px = x; this.py = y;
+    let dh = 0, rH = 0;
+    if (ml > 0.75) {
+      const hd = Math.atan2(mvy, mvx);
+      if (this.prevH !== null) {
+        dh = hd - this.prevH;
+        if (dh > Math.PI) dh -= TAU;
+        if (dh < -Math.PI) dh += TAU;
+        if (Math.abs(dh) > 2.5) dh = 0; // a reversal (wiggling back and forth), not a turn
+      }
+      this.prevH = hd;
+      if (Math.abs(dh) > 0.02) rH = Math.min(120, ml / Math.abs(dh));
+      this.stillT = 0;
+    } else if (ml < 0.2) { this.prevH = null; this.stillT = (this.stillT || 0) + dt; if (this.stillT > 0.12) this.moveT = 0; }
+    this.moveT = (this.moveT || 0) + dt;
+    // only while the centroid window still holds samples from before the pointer started moving (steady circling is
+    // measured exactly as before: the spin balance is unchanged)
+    if (this.moveT < WINDOW) {
+      if (dh && (!da || Math.sign(dh) === Math.sign(da)) && Math.abs(dh) * 0.85 > Math.abs(da)) da = dh * 0.85; // (a little under: heading noise)
+      if (rH > this.radius) this.radius = damp(this.radius, rH, 8, dt);
+    }
     this.da = da;
     this.omega = damp(this.omega, da / dt, 7, dt);
     this.spin += da;

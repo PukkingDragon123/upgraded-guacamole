@@ -19,13 +19,14 @@
 //   grateArt(L, zq)      the steel grate over a LOCKED (shielded) zone
 //   fishSil(n, f, dir)   tiny background fish silhouettes (2 sizes, 2 tail frames)
 //   buoyArt(kind, u)     the zone marker buoys (calm / gold / steel)
-//   consoleArt(L)        the chunky riveted steel console (stepped corners, recessed porthole window for the strip,
+//   consoleArt(L)        the chunky riveted steel console ([round35] round pixel corners, recessed porthole window for the strip,
 //                        the tube's recess with metal end collars, hazard-stripe inserts, corner screws)
 //   tubeWaveArt(u)       the rolling top surface of the catch tube's water (period 24 cells)
 
 import { TAU, clamp, clamp01, hash2, fbm2, bayer } from '../core/math.js';
 import { makeCanvas, ctxOf } from '../core/canvas.js';
 import { PAL } from './pixui.js';
+import { cornerInsets } from '../ui/aero.js'; // [round35] round console corners
 
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const mix = (a, b, t) => [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
@@ -430,15 +431,17 @@ export function consoleArt(L) {
   return art(`console|${L.w}|${L.h}|${L.u}|${L.panel.w}|${L.panel.h}`, () => {
     const P = L.panel, u = L.u, S = L.S;
     const w = P.w, h = P.h, c = makeCanvas(w, h), g = ctxOf(c);
-    const ink = PAL.ink, st = 3;
+    const ink = PAL.ink;
     const R = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
-    // the ink silhouette with stepped corners, then the steel body bands
-    for (let i = 0; i <= st; i++) R((st - i) * u, i * u, w - 2 * (st - i) * u, h - 2 * i * u, ink);
+    // [round35] the ink silhouette with ROUND pixel corners (a quarter pixel circle of 6 units), then the steel bands
+    const RC = Math.min(6, Math.floor(h / u / 2)), CO = cornerInsets(RC), CI = cornerInsets(RC - 1);
+    const rows = Math.ceil(h / u);
+    for (let j = 0; j < rows; j++) { const q = Math.min(j, rows - 1 - j), k = q < RC ? CO[q] * u : 0; R(k, j * u, w - 2 * k, u, ink); }
     const ix = u, iy = u, iw = w - 2 * u, ih = h - 2 * u;
-    const inside = (x0, y0, ww, hh, col) => { // a body rect clipped to the stepped inner shape
+    const cutAt = (yy) => { const r = Math.round(Math.min((yy - iy) / u, (iy + ih - u - yy) / u)); return r < RC - 1 && r >= 0 ? CI[r] * u : 0; };
+    const inside = (x0, y0, ww, hh, col) => { // a body rect clipped to the rounded inner shape
       for (let yy = y0; yy < y0 + hh; yy += u) {
-        const r = Math.min((yy - iy) / u, (iy + ih - u - yy) / u);
-        const cut = r < st - 1 ? (st - 1 - r) * u : 0;
+        const cut = cutAt(yy);
         const a = Math.max(x0, ix + cut), b = Math.min(x0 + ww, ix + iw - cut);
         if (b > a) R(a, yy, b - a, u, col);
       }
@@ -448,9 +451,8 @@ export function consoleArt(L) {
     inside(ix, iy + Math.round(ih * 0.75), iw, ih - Math.round(ih * 0.75), '#4a5c72');
     // bevels: lit top / left, dark bottom / right (stepping round the corners)
     for (let yy = iy; yy < iy + ih; yy += u) {
-      const r = Math.min((yy - iy) / u, (iy + ih - u - yy) / u);
-      const cut = r < st - 1 ? (st - 1 - r) * u : 0;
-      R(ix + cut, yy, u, u, yy < iy + ih / 2 ? '#c8d8e6' : '#8aa4bc');
+      const cut = cutAt(yy), up = yy < iy + ih / 2, nb = cutAt(up ? yy - u : yy + u), run = Math.max(u, nb - cut);
+      R(ix + cut, yy, up ? run : u, u, up ? '#c8d8e6' : '#8aa4bc'); // [round35] the bevel traces the curve
       R(ix + iw - cut - u, yy, u, u, yy < iy + ih / 2 ? '#4a5c72' : '#2e3c4e');
     }
     inside(ix, iy, iw, u, '#c8d8e6'); inside(ix, iy + u, iw, u, '#9fb4c8');

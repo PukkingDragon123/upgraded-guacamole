@@ -26,7 +26,7 @@ function drawBaitPlate(ctx, art, cx, cy, px, t = 0, o = {}) {
   pixelGlassPlate(ctx, cx, cy, px, { tint: o.tint || '#e8fbff', rim: o.rim || '#2fb8e0' });
   drawBaitGloss(ctx, art, cx, cy, Math.round(px * 0.88), t, { ...o, bubble: false });
 }
-import { AERO, aeroCached, aeroSurface, drawAeroFrame, drawAeroCard, drawAeroBar, drawAeroBadge, drawAeroGlow, drawSparkle, ecoBackdrop, toneFrom, fmtAero, uiFont, capH, uiScaleMode, pixelGlassPlate } from './aero.js';
+import { AERO, aeroCached, aeroSurface, drawAeroFrame, drawAeroCard, drawAeroBar, drawAeroBadge, drawAeroGlow, drawSparkle, ecoBackdrop, toneFrom, fmtAero, uiFont, capH, uiScaleMode, pixelGlassPlate, pixelHalo, pixelRectPath, pixelBubble } from './aero.js'; // [round35]
 import { panelRect } from './ui.js';
 
 const BIGUI = () => uiScaleMode() !== 'normal'; // [phase6:ui] bigger text + tiles on the Big / Huge UI sizes
@@ -251,12 +251,9 @@ export class InventoryPanel {
     if (ri >= 3 || sel) drawAeroGlow(ctx, x + w / 2, y + h / 2, w * 0.75, sel ? '#8ff6ff' : R.color, sel ? 0.6 : 0.3 + 0.1 * Math.sin(t * 3 + i));
     // glossy glass tile, tinted by rarity along the bottom
     ctx.drawImage(aeroCached(`satcard|${w}|${h}|${e.rarity}`, () => aeroSurface(w, h, { top: '#ffffff', mid: '#eef9ff', bot: mix('#cfeaf8', R.color, 0.35), edge: shade(R.color, -0.35), r: 8, gloss: 0.55, glossH: Math.round(h * 0.42), curve: 3, rim: 0.9, glow: 0.6, glowColor: mix(R.color, '#ffffff', 0.5), a: [0.96, 0.96] })), x, y);
-    if (sel) {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x + 3, y - 2, w - 6, 2); ctx.fillRect(x + 3, y + h, w - 6, 2); ctx.fillRect(x - 2, y + 3, 2, h - 6); ctx.fillRect(x + w, y + 3, 2, h - 6);
-    }
+    if (sel) pixelHalo(ctx, x, y, w, h, 8, '#ffffff', 1, 2); // [round35] a 2 px rounded selection ring
     ctx.save();
-    ctx.beginPath(); ctx.rect(x + 2, y + 2, w - 4, h - 4); ctx.clip();
+    pixelRectPath(ctx, x + 2, y + 2, w - 4, h - 4, 6); ctx.clip(); // [round35] rounded clip
     const spinT = hov || sel ? t * 1.6 : t * 0.5 + i * 0.37;
     if (e.kind === 'bait' && e.def) drawBaitGloss(ctx, e.def.art, x + w / 2, y + h / 2 + 1, 34, t + i, { bubble: false });
     else drawItem(ctx, e.id, Math.round(x + w / 2), y + h - 8, { box: [w - 10, h - 14], t: spinT, spin: true, rec: e.rec, look: this.game.state.character });
@@ -265,8 +262,7 @@ export class InventoryPanel {
     const gem = gemIcon(R.color, BIGUI() ? 13 : 10);
     if (gem) ctx.drawImage(gem, x + 2, y + 2);
     else for (let s = 0; s < R.stars; s++) {
-      ctx.fillStyle = shade(R.color, -0.4); ctx.fillRect(x + 4 + s * 4, y + 4, 3, 3);
-      ctx.fillStyle = R.color; ctx.fillRect(x + 4 + s * 4, y + 4, 2, 2);
+      pixelBubble(ctx, x + 5.5 + s * 4, y + 5.5, 1.5, { tint: R.color, iris: false, gloss: false }); // [round35] round pips
     }
     if (e.qty > 1 || e.kind === 'bait' || e.kind === 'material') {
       const txt = 'x' + formatCommas(e.qty);
@@ -298,7 +294,7 @@ export class InventoryPanel {
     ctx.drawImage(aeroCached(`satsc|${sc.w}|${sc.h}`, () => ecoBackdrop(sc.w, sc.h, { seed: 21, r: 8 })), sc.x, sc.y);
     const cx = sc.x + sc.w / 2, cy = sc.y + 60;
     ctx.save();
-    ctx.beginPath(); ctx.rect(sc.x + 2, sc.y + 2, sc.w - 4, sc.h - 4); ctx.clip();
+    pixelRectPath(ctx, sc.x + 2, sc.y + 2, sc.w - 4, sc.h - 4, 6); ctx.clip(); // [round35] rounded clip
     drawAeroGlow(ctx, cx, cy, 56, mix(R.color, '#ffffff', 0.55), 0.55 + 0.1 * Math.sin(t * 2));
     // [polish17] (the turning ray fan behind the item is gone: a soft glow and a few rising sparkles instead)
     for (let k = 0; k < 4; k++) {

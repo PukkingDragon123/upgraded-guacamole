@@ -46,6 +46,7 @@ import { perkStats } from './rods.js'; // [phase8:prog] rod perks + tackle
 import { bindGemsGame, ensureGems } from './gems.js'; // [cur26] Byte Gems
 import { hotbarLock } from './hotbar.js'; // [hot26] hotbar buttons unlocked by building
 import { setShading } from '../gfx/toon.js'; // [cel29]
+import { TitleMenu, shouldSkipMenu } from './titlemenu.js'; // [menu35] the cinematic title menu
 
 export class Game {
   constructor(canvas, params) {
@@ -117,14 +118,32 @@ export class Game {
     installBrowserBridge(this);
     this.saveT = 10;
     this.offline();
+    // [menu35] the cinematic title menu on every launch (?nomenu / ?skipintro skip it); it calls beginPlay() on
+    // Continue / New Game. Without it the session starts right away.
+    this.menu = null;
+    if (!shouldSkipMenu(params)) { try { this.menu = new TitleMenu(this); } catch (e) { console.error(e); this.menu = null; } }
+    if (!this.menu) this.beginPlay();
+    window.FISHTOP = this;
+  }
+
+  // [menu35] Start the session: the 3D opening for a new game (or the saved tutorial step), else straight into the ocean.
+  beginPlay() {
+    if (this.played) return;
+    this.played = true;
     if (this.pendingWelcome) setTimeout(() => this.ui.open('welcome'), 1500);
     if (this.gemGift) setTimeout(() => { this.ui.toast(`Welcome gift: ${this.gemGift} Byte Gems!`, 'star', 5); this.ui.gemBump = 1; }, 5000); // [cur26]
-    if (!this.state.tutorialDone && !params.has('skipintro')) this.tutorial.start();
+    if (!this.state.tutorialDone && !this.params.has('skipintro')) this.tutorial.start();
     else {
       this.ocean.reveal = 1;
       if (!this.state.tutorialDone) this.tutorial.skip();
     }
-    window.FISHTOP = this;
+    if (this.menu && !this.tutorial.intro) { // the menu played its own track and ambience
+      try {
+        const o = this.ocean;
+        audio.setMusic(this.musicFor());
+        audio.setAmbience(o.ambienceId?.() ?? (o.biome.ambient || o.biome.id), { weather: o.weather, night: o.env?.night });
+      } catch (e) { /* audio optional */ }
+    }
   }
 
   // ------------------------------------------------------------------ events
@@ -191,7 +210,7 @@ export class Game {
     audio.setVoices?.(s.voices !== 'off'); // [voices23] Settings: Voices 8-bit / Off
   }
 
-  save() { saveState(this.state); }
+  save() { if (!this.saveDisabled) saveState(this.state); } // [menu35] off while "New Game" wipes the save and reloads
 
   toast(text, icon) { this.ui.toast(text, icon); }
 
@@ -434,7 +453,16 @@ export class Game {
   // ------------------------------------------------------------------ main update
   update(dtReal) {
     const inp = this.input;
-    inp.update(dtReal);
+    // [menu35] the title menu covers the frame: only it (and the Settings window it opens) updates
+    if (this.menu && !this.menu.active) this.menu = null;
+    if (this.menu?.opaque) {
+      inp.update(dtReal);
+      this.menu.update(dtReal);
+      if (this.menu.opaque) return; // (on the frame it hands over, the game updates too before it draws)
+    } else {
+      this.menu?.update(dtReal); // the fade into the game
+      inp.update(dtReal);
+    }
     const cam = this.camera;
     const view = this.state.view;
     const ocean = this.ocean;
@@ -442,7 +470,10 @@ export class Game {
     const canScroll = view === 'ocean' && ocean.reveal >= 1 && !ocean.travelState && !this.tutorial.active;
     cam.setScrollRange(canScroll ? this.surfaceScroll : 0, 0);
     cam.update(dtReal);
-    this.timeScale = damp(this.timeScale, this.timeScaleTarget * cam.timeScale(), 10, dtReal);
+    // [feel35] a hit-stop (camera.hitstop) snaps the clock (a damped one would never get there in a few frames); coming
+    // out of it the scale snaps back too
+    const tsT = this.timeScaleTarget * cam.timeScale();
+    if (cam.stopT > 0) { this.timeScale = tsT; this.inStop = true; } else if (this.inStop) { this.inStop = false; this.timeScale = tsT; } else this.timeScale = damp(this.timeScale, tsT, 10, dtReal);
     const dt = dtReal * this.timeScale;
     this.time += dt;
     this.state.stats.playTime += dtReal;
@@ -616,6 +647,7 @@ export class Game {
     for (const [k, cmd] of Object.entries(map)) {
       if (inp.keyPressed(k)) {
         if ((this.tutorial.active || this.ocean.travelState) && cmd !== 'pause') continue; // [travel17] no panels mid-voyage
+        if (this.fishing.fighting) continue; // [feel35] W / R / Up spin the reel, Space shocks: no panels (or pause) mid-fight
         if (this.hotkeyLocked(cmd)) continue; // [hot26] locked hotbar buttons have no shortcut until built
         this.command(cmd);
       }
@@ -623,7 +655,7 @@ export class Game {
     if (inp.keyPressed('F3')) this.state.settings.showFps = !this.state.settings.showFps;
     // Esc with nothing open: the settings / pause menu (an open panel closes itself on Esc)
     if (inp.keyPressed('Escape') && !this.ui.active && !this.fishing.fighting && !this.tutorial.intro) { this.command('settings'); inp.keysPressed?.delete?.('Escape'); }
-    if (!this.tutorial.active) {
+    if (!this.tutorial.active && !this.fishing.fighting) { // [feel35] not mid-fight
       if (inp.keyPressed('u')) { try { this.build?.toggle?.(); } catch (e) { console.error(e); } }
       if (inp.keyPressed('i') && this.ui.panels?.inventory && !this.hotkeyLocked('inventory')) this.ui.toggle('inventory'); // [hot26]
     }
@@ -640,7 +672,8 @@ export class Game {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     const uctx0 = (this.uiLayer ||= new UiLayer(this.screen)).begin(); // [phase9:ui] full-res UI layer (null when off)
-    if (this.tutorial.intro?.opaque) { this.tutorial.drawUi(ctx); this.drawCursor(ctx); return; } // [phase3:intro] the opening covers the frame
+    if (this.menu?.opaque) { this.drawMenu(ctx, uctx0 || ctx, dt); return; } // [menu35] the title menu covers the frame
+    if (this.tutorial.intro?.opaque) { this.tutorial.drawUi(ctx); if (this.menu?.overlay) this.menu.drawOver(uctx0 || ctx); this.drawCursor(ctx); return; } // [phase3:intro] the opening covers the frame
 
     const ocean = this.ocean;
     const view = this.state.view;
@@ -681,10 +714,24 @@ export class Game {
       this.hud.drawTooltip(ctx, this.input);
       this.ui.drawTip(ctx);
       cam.drawFlash(ctx);
+      if (this.menu?.overlay) this.menu.drawOver(ctx); // [menu35] the fade from the title menu into the game
       if (this.paused) drawText(ctx, 'PAUSED (P)', W / 2, 8, { align: 'center', color: '#ffffff', shadow: '#0a3e74' });
       if (this.state.settings.showFps) drawText(ctx, `${Math.round(this.fps)} fps  ${this.school.fishes.length} fish  ${this.particles.list.length} p  water:${this.water?.active ? this.water.kind : '2d'}`, 4, H - 36, { font: 'small', color: '#ffffff', outline: '#000' });
       this.drawCursor(ctx);
     }
+  }
+
+  // [menu35] The title menu frame: its 3D scene on the game canvas, the fish title + buttons on the UI layer, the
+  // Settings window on top (without the HUD hotbar the dim normally keeps), the cursor.
+  drawMenu(ctx, u, dt) {
+    try { this.menu.draw(ctx, u); } catch (e) { if (!this.menuErr) { this.menuErr = true; console.error(e); } }
+    if (this.ui.stack.length || this.ui.ghosts?.length) {
+      const h = this.hud, keep = h?.drawOverlay;
+      if (h) h.drawOverlay = null;
+      try { this.ui.drawPanels(u, dt); } finally { if (h) h.drawOverlay = keep; }
+      this.ui.drawTip?.(u);
+    }
+    this.menu.drawCursor(u);
   }
 
   // [perf27] 'snap' = draw the world and keep a copy, 'reuse' = blit that copy, null = draw it as usual. Only while a

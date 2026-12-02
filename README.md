@@ -217,6 +217,12 @@ with a minigame.
 
 ## What's inside
 
+- **The title menu** greets you on every launch: a cinematic shot from behind your bubble person, rod out over the
+  water on their boat, looking across the (OS)cean to the turbine hills (Bubbles bobbing alongside, gulls, leaping
+  fish, glittering water), under the title **FISHTOP spelled with fish**: a clownfish F, seahorse I, an eel's S, koi H,
+  tang T, a ring of pufferfish for the O and a parrotfish P that swim in, settle and now and then break formation.
+  Continue / New Game / Settings / Credits with mouse or keys; the camera swoops into the game (or the opening).
+  `?nomenu` (or `?skipintro`) skips it.
 - **The opening** is a fully 3D, interactive voxel cinematic with real camera moves, bloom, depth of field,
   lens flares and splashes on the lens.
   - The camera crash-zooms in at key moments, and floating 3D voxel text appears in the Alagard font.
@@ -310,6 +316,7 @@ src/store     Bait Shop, bait, custom bait               src/build    buildings,
 ```
 
 - `npm test` builds and plays the whole game headlessly in Chromium (Playwright). It covers:
+  - the title menu (it clicks New Game)
   - skipping the opening
   - buying bait
   - fighting and landing the first fish, then the catch card
@@ -319,7 +326,9 @@ src/store     Bait Shop, bait, custom bait               src/build    buildings,
   - travelling to all seven oceans
   The test fails on any console error.
 - `node tools/build.mjs --dev <name>` + `node tools/shot.mjs "dev/<name>.html" out.png` render the art preview
-  pages in `src/dev/`.
+  pages in `src/dev/` (`menuscene` = the title menu scene + fish title, `fishtitle` = the fish title alone).
+- URL flags: `?fresh` (new save), `?nomenu` (skip the title menu), `?skipintro` (skip the menu and the opening),
+  `?menuhq` (full-quality menu scene even on a software GL rasteriser).
 - Audio: after changing `assets/sfx` or `assets/music`, run `node tools/gen-samples.mjs` (embeds the OGGs) and
   then `node tests/audio-samples.mjs`, which checks that every sound name used in `src/` has a recording and plays
   them all, plus every loop, music track and ambience scene, headlessly without touching the synth fallback.

@@ -17,6 +17,7 @@ import { drawMeter } from './meter.js'; // [simple24] the meter, catch bar and S
 import { voxelFishIcon } from '../fish/fishicon.js';
 import { gemIcon } from '../gfx/bigicons.js';
 import { PAL, pxFrame, pxHalo, pxDiamond, pxCaret, unitOf } from './pixui.js'; // [fishui30] square pixel-art HUD kit
+import { pixelRoundFill } from '../ui/aero.js'; // [round35] rounded pixel fills
 
 const INK = '#0c3a52';
 
@@ -180,12 +181,12 @@ export function drawBiteCue(ctx, F) {
   word3D(ctx, '!', cx + jx, cy - Math.round(7 * S), { t, scale: 2.1 * S * pop, pal: 'sun', wobble: 1.5, depth: 6 });
   // the window: 8 segments at the sign's foot, the last ones blink red
   const n = 8, bw = w - 14 * u, sw = Math.floor(bw / n), bx = Math.round(cx - (sw * n) / 2) + jx, by = y + h - 12 * u, bh = 4 * u;
-  ctx.fillStyle = PAL.ink; ctx.fillRect(bx - u, by - u, sw * n + u, bh + 2 * u);
+  // [round35] a capsule track of little capsule cells
+  pixelRoundFill(ctx, bx - u, by - u, sw * n + u, bh + 2 * u, 'pill', PAL.ink);
   const lit = Math.ceil(k * n);
   for (let i = 0; i < n; i++) {
     const on = i < lit;
-    ctx.fillStyle = !on ? '#0e3558' : k < 0.35 ? (Math.floor(t * 10) % 2 ? '#ffffff' : '#ff5a4a') : '#ffd23a';
-    ctx.fillRect(bx + i * sw, by, sw - u, bh);
+    pixelRoundFill(ctx, bx + i * sw, by, sw - u, bh, 'pill', !on ? '#0e3558' : k < 0.35 ? (Math.floor(t * 10) % 2 ? '#ffffff' : '#ff5a4a') : '#ffd23a');
   }
   // CLICK! + a 3D mouse pressing its button
   const down = Math.floor(t * 5) % 2 === 0;
@@ -275,9 +276,10 @@ function drawNamePill(ctx, F, B, x, y) {
   const w = tab + pad * 2 + Math.max(nw, rw + 6 * u + n * dgap), h = 34 * u;
   pxFrame(ctx, x, y, w, h, { u, step: 2, fill: PAL.navy, rim: PAL.rim });
   // the rarity tab down the left side
-  ctx.fillStyle = rar.dark || '#5d6b78'; ctx.fillRect(x + 2 * u, y + 3 * u, tab, h - 6 * u);
-  ctx.fillStyle = rar.color; ctx.fillRect(x + 2 * u, y + 3 * u, tab - 2 * u, h - 6 * u);
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 2 * u, y + 3 * u, u, h - 6 * u);
+  // [round35] a rounded rarity tab
+  pixelRoundFill(ctx, x + 2 * u, y + 3 * u, tab, h - 6 * u, 3 * u, rar.dark || '#5d6b78');
+  pixelRoundFill(ctx, x + 2 * u, y + 3 * u, tab - 2 * u, h - 6 * u, 3 * u, rar.color);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 3 * u, y + 6 * u, u, h - 12 * u);
   const tx = x + 2 * u + tab + pad;
   drawText(ctx, name, tx, y + 5 * u, { scale: 2 * u, color: '#ffffff', shadow: PAL.ink });
   drawText(ctx, rl, tx, y + 23 * u, { font: 'small', scale: u, color: rar.color, shadow: PAL.ink });

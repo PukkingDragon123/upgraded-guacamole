@@ -1021,6 +1021,7 @@ detailed". Supersedes the [cur26] wallet drawing and the voxel / rotated leaf or
   then frozen as strings; edit the strings directly.
 
 ## Pixel-art UI chrome, no rounded shapes [pixui30]
+([round35] SUPERSEDES the stepped corners below: every corner is a ROUND pixel corner now; see the [round35] section.)
 ([bubble34] brings back ROUND accents as pixel-art bubbles: orbs, badges, glows, glass plates, icon-only buttons, toggles
 and slider thumbs are hand-stepped pixel circles now. Panels / windows / text buttons stay square as below.)
 User direction: "UI all is 100 percent pixel art, no round" and "no ugly UI". Supersedes the glossy-glass / voxel-slab
@@ -1246,6 +1247,8 @@ Supersedes the [wallet32] wallet DRAWING; its placement / slide-away / flight-ta
   droplet bobs 1 device px. Reduced motion freezes all of it. No light-ray fans, no expanding rings. Tooltips per half.
 
 ## Round pixel-art bubble UI [bubble34]
+([round35] makes the rest of the chrome round too: panels, windows, text buttons, tabs, bars, hotbar tiles and the fishing
+HUD are no longer left square.)
 User direction: "have some round bubble UI but make it pixel art". Round Frutiger-Aero soap-bubble accents, drawn as
 crisp pixel art on the same grid as the [pixui30] chrome (art at the LOGICAL resolution; the `.hi` twin for the 2x UI
 layer is the same pixels scaled by nearest neighbour). Big panels / windows / text buttons stay square; bubbles are
@@ -1302,3 +1305,169 @@ accents. No animated rings, no light-ray fans; 3D voxel pop-up text is unchanged
   well, the gem turning two facets every ~5.5 s with a twinkle, a 1 px droplet bob; hover = 1 px lift + a light wash.
   The HUD wallet keeps a hand-drawn pixel leaf twig behind its left end. Reduced motion freezes it. `walletTick` still
   warms the header wallet's bakes one job per frame ~3 s after boot.
+
+## Rounded pixel-art UI, no square chrome [round35]
+User direction: "Have no square UI too, make it like rounded pixel art, well shaded, beautiful". Supersedes the stepped
+corners of [pixui30] and the "panels / windows / text buttons stay square" rule of [bubble34]. In-world art, icons, the
+wallet and the 3D voxel pop-up text are unchanged; no light-ray fans, no expanding rings.
+- Corner masks (`src/ui/aero.js`): `cornerOf(r, w, h)` -> a corner RADIUS in px (`'pill'` = half the short side, a
+  capsule; numbers clamp to 3..12; r <= 0 still rounds 2 px; capped at half the short side; `notchOf` is the legacy
+  alias and now returns the radius). `cornerInsets(R)`: a quarter pixel circle as per-row insets, HAND-TUNED for R <= 12
+  (`CORNER`) so corners read round (never chamfered), larger radii from the [bubble34] `circleInsets`. `roundInsets(w,
+  h, r, shape)` (memoised Int16Array; `shape` 'rect' | 'tab' (round top only) | 'bottom') is the one mask every helper
+  uses, so outlines, rims, shadows, halos, clips and fills of the same rect line up pixel for pixel.
+- Surface raster (`pixelSurface`, behind `aeroSurface` / `drawAeroSurface` / `drawAeroPanel` / `drawAeroButton` /
+  `drawAeroCard` / `drawAeroFrame` / `ecoBackdrop`, cached per size + options as before; one breadth-first depth pass,
+  no per-frame work): the rounded mask, then outside-in a 1 px DARK outline, a 1 px rim (light top-left, shade
+  bottom-right, `iris`: faint iridescent aqua / pink / lilac / lime pixels on the lower rounded corners of pale glassy
+  tones, as on the bubbles), banded body tones with checker-dithered seams, a rounded glossy Aero LENS over the top
+  (`gloss`, `glossH`: two flat tones, inset one body pixel from the rim on bigger widgets, its bottom corners rounded)
+  with a WHITE GLOSS STROKE hugging the lens's top-left curve (a long stroke, a 2 px gap, a short dash, plus a short drop
+  down the left curve) and the bubble kit's GLINT just inside it, the reflected-light glow band, and a soft 1 px shade
+  row above the bottom rim. Frame rings (`ring`) get a rounded hole. `.hi` twins stay nearest-neighbour (no blur).
+- Helpers: `pixelRectPath` (rounded staircase path of whole-pixel rows, used by every former roundRect / rrect /
+  roundRectPath clip and fill), `pixelRect` (cached rounded fill + outline + rims), `pixelRoundFill(ctx, x, y, w, h, r,
+  color, shape)` (UNCACHED, rows with equal insets merged: dynamic widths such as stat bars), `pixelHalo(ctx, x, y, w,
+  h, r, color, alpha, t)` (a t px ring grown from the rounded mask: hover, focus, selection rings), `pixelDashRing`
+  (dashed rounded chalk frame), `pixelShadow(..., {r})` (rounded hard drop shadow; `{n}` = legacy notch -> radius).
+  `drawAeroBar` = a recessed CAPSULE track and a rounded capsule fill whose leading end is the fill's own round cap.
+  `drawPixelBrackets` (focus brackets) are rounded quarter-ring brackets (4 cached orientations). Button hover halos
+  hug the rounded outline.
+- Call sites converted (square fillRect / rect-clip chrome -> rounded): HUD contact shadows (dock, gear pod, location
+  chip, hotbar labels / tiles, Aero pill) are rounded silhouettes; Workshop (pill rarity strips, ready bubble, pill
+  scrollbar, rounded bench slots + capsule progress, pill rarity tag, pill stat bars, rounded perk box, pill chips);
+  Quest Log (pill mini bars, pill chapter pips, pill tab marker, an upright rounded double-ring DONE stamp (no rotation
+  blur), round milestone pips); cutscene bar (round progress pips, round letterbox studs, pill speaker stripe, pill title
+  rules, rounded DONE plate); dialogue (rounded panel shadow, round drifting bubbles, round choice number bubble, pill
+  shadows); tutorial (rounded SPACE keycap, round progress dots); panels.js (round plank halo, round slider hover glow,
+  frame hole r 4); Satchel / FishDex (2 px rounded selection rings, rounded clips, round rarity pips, pill rarity
+  strips); Wardrobe (round check / new dots, rounded drop shadow, pill rarity bands, pill scrollbar); Lab (rounded
+  tile halos, round rarity swatch, pill rarity strips, rounded node / label / card shadows, shared rounded brackets);
+  Map (rounded view well + clip, rounded postcard photo window, pill list rows, round swatches); gem Skip buttons and
+  the egg chip (`pixelPlate` = rounded plate, works at half-pixel art units); fish manager, tank window / plate / dock /
+  feed panel / tiles (rounded shadows); build panel (rounded-top tabs, rounded cards with dashed rounded chalk frames,
+  pill ticks / tags / scroll thumb, rounded diorama well); crate / package stage (rounded clip, 2 px rounded rim,
+  rounded card backs / fronts); chest loot cards + hold-to-skip fill; catch card (clip matches the panel radius,
+  rounded camera flash); toasts (r 10); browser-overlay catch card (rounded fish window, pill trait chips); eco
+  bubbles (round).
+- Fishing HUD chrome (`src/fishing/pixui.js`, central only): `pxFrame` draws ROUNDED pixel panels (step 1 / 2 / 3 ->
+  corner radius 2 / 4 / 6 HUD units; ink outline, three bands on the rounded inside, a light rim tracing the top / left
+  curve, a shade rim bottom / right; rows with equal state merged, so it stays a few dozen fillRects, uncached) and
+  `pxHalo` is three nested rounded fills. Every frame drawn through them (meter, gear console, catch tube, SHOCK
+  button, banners, depth gauge, bite sign) is rounded without touching the fight logic.
+- Left as is: in-world art (fish, tank scene, wardrobe room, chest cubes / nails / bolts, the claw machine, the paper
+  blueprint scroll), icons, the voxel ornaments, thin divider / marker lines and tick marks, the wallet.
+- Preview: `node tools/build.mjs --dev pixui` (the kit on a fake window, both strips of bubbles, the wallets).
+
+
+## Gameplay feel pass [feel35]
+User direction: "absolutely polish gameplay". Feel only: no balance, progression or save-format changes.
+- Camera (`camera.js`): shake is smooth layered sines (was per-frame white noise), amplitude 6 px x (trauma / 10)^1.5 x
+  (H / 540), so small knocks stay subtle and big hits read at any resolution. `rumble(amp, secs)` = a short fine buzz
+  (bites, hook-sets, lunges, backfires, shock hits, a fish about to get away). `hitstop(secs)` near-freezes the game
+  clock (`timeScale()` 0.04; game.js snaps `timeScale` while `stopT > 0`, and back after): bite 0.08 s, hook-set 0.05,
+  GOOD 0.045, CRITICAL 0.1 (then its slow-mo). Reduced motion: no rumble, hit-stops <= 0.04 s, shake / punch / flash x0.3.
+  The free camera follows the hook's AIM (`hook.ax / ay`), not a lure in flight.
+- Cast (`fishing.js` `startCast / stepCast / canFly`, `fightfx.js` `plop / lureBubbles`): when the hook comes back after
+  being put away >= 0.5 s (first cast, after a catch / panel / long hotbar hover) and the surface is framed, the angler
+  winds up (the `cast` pose skipped ahead so the whip lands on the throw), the lure arcs from the rod tip to the spot above
+  the aim with the line running out straight behind it (`cast` whoosh), plops in (small pixel crown, beads, ripple lines,
+  bubbles, a water-sim impulse; no rings; `splash_small` sized by distance; counts the cast) and sinks to the aim. Fish only
+  notice it once landed (`world.hook.active` false in flight). A quick return (< 0.5 s away) slips back in quietly (was a
+  splash + cast sound + a counted cast every time the pointer crossed the hotbar); a lure dangling in the air dips in with a
+  small plop (rate-limited). Aim preview (`drawAim`): two foam dashes + a bead on the live waterline where a dangling /
+  flying lure will enter. No hook / line until the pointer has been over the game (the line used to run to the top-left).
+- Nibble / bite: each nibble twitches the line (`twitch` drives `drawRope`'s vibration) with lure bubbles; a fake bite
+  rumbles; the bite = hit-stop + rumble + small shake + a low splash under the `bite` cue; the line thrums while it tugs.
+- Spin input (`crank.js`): for the first 0.42 s of a movement the crank also reads the pointer's heading turn rate and
+  curvature radius (centre-free), because the centroid still sat on the loop's rim and read about half speed with a tiny
+  radius (a dead start). Starting to circle now reaches the true speed ~2x sooner; steady circling is measured exactly as
+  before (same balance).
+- Fight: panel hotkeys (W wardrobe, S shop, P pause, U build, I inventory ...) are ignored mid-fight (W / R / Up spin the
+  reel, Space shocks). The drawn marker `B.mShow` eases after the real one (crit snaps, backfire kicks and chomps slide;
+  logic unchanged). Drift chevrons beside the marker fish show where it is heading and how fast (aqua toward the zone,
+  coral away). Zone enter / leave cues only after 0.3 s on the other side (no chatter on the edge) and the zone water
+  pulses on entering (`B.zoneFlash`). Music / ambience duck under fights (`audio.duck(music, amb)`, new) and the music
+  swells back as the bar nears full, with rising ticks at 80 / 85 / 90 / 95 %. A fish about to get away (`B.loseT`):
+  creaks speeding up, a rumble, one SPIN! HOLD ON! / EASE OFF!. Mashing Space outside a beat buzzes / says WAIT FOR IT at
+  most every 0.9 s.
+- Landing: the I GOT IT! photo-op is 1.7 s (was 2.4) and a click / Space hurries it on to the catch card (not Enter,
+  which the card takes as Keep); the I GOT IT! title fades as the card opens. After the card (`Outro.afterCard`): a
+  RELEASED fish is tossed from the angler's hands in an arc and dives back in (a plop, its own splash); a KEPT one leaves
+  with sparkles, hearts and a bubbly chime. Then the hook comes back as a fresh cast.
+- Tools (scratchpad, not in the repo): a per-frame trace (camera pan px / zoom step / shake per state) and frame films of
+  the canvas + hi-res UI layer were used to tune these.
+
+## Cinematic title menu + the fish title [menu35]
+User direction: "new menu too, cinematic, see you fishing, new camera angle from the back ... and also make game title
+in menu made of different kinds of fish to form a letter".
+- Flow (`src/game/titlemenu.js`, `TitleMenu`, `game.menu`): shown on EVERY launch, before the 3D opening on a new game
+  and before resuming a save. `Game` builds it in its constructor and defers the session start to `game.beginPlay()`
+  (the old tail of the constructor: welcome-back / gem-gift timers, `tutorial.start()` or straight into the ocean).
+  Phases: `boot` (a white Aero screen with three bobbing pixel bubbles and a progress capsule while the scene, the
+  fish title sheets and the pointer fish build; ~30 ms per frame) -> `menu` (white fades out, the camera pushes in for
+  7.5 s, the title assembles from ~1.1 s, the buttons slide in from ~2 s; a click / key during the opening
+  fast-forwards it) -> `leave` (camera swoop; click / Enter / Esc cuts it short) -> `reveal` (the live game, or the
+  opening's white boot, fades in under a white / aqua-white veil) -> `done` (GL context released, `game.menu = null`).
+  While the menu is `opaque` only it updates (`Game.update` returns early; no autosave, no world); `Game.drawMenu` draws
+  its scene on the game canvas and title / buttons / cursor on the UI layer (hi-res at >= 2x).
+- Buttons (rounded pixel-art capsules from the bubble kit in `src/ui/aero.js`: `pixelBubbleCanvas` base 2 px below,
+  `pixelBubbleCapsule` body, hover = lighter tone + 1 px lift + a pale halo capsule, press = squashed onto the base,
+  the icon in a small glass `pixelBubble`, 'big' label): **Continue** (only when the save has progress:
+  `saveHasProgress(state)`; dive swoop -> the ocean / the saved tutorial step), **New Game** (green when there is no
+  save; with a save it asks in a glass card "Keep my save / Start over"; Start over wipes the save (`resetState`,
+  `game.saveDisabled` so `beforeunload` cannot write it back), leaves a one-shot `sessionStorage` flag and reloads
+  straight into the opening), **Settings** (the game's own Settings window over the menu, the HUD hotbar the modal dim
+  normally keeps is suppressed), **Credits** (a glass card auto-scrolling `CREDITS`: the music tracks, the CC0 SFX
+  sources of `assets/sfx/CREDITS.md`, NPS public-domain recordings and the Alagard font by Hewett Tsoi; wheel / arrows,
+  Esc / X / click outside closes). Keyboard: Up / Down / W / S / Tab move, Enter / Space pick, Esc closes cards. A
+  small clownfish swims beside the selected button. Version tag bottom-right (`VERSION`, from package.json through the
+  esbuild define `__FISHTOP_VERSION__` in tools/build.mjs), key hint bottom-left. Audio: "Gone Fishin'" (`shallows`
+  track) over the (OS)cean ambience; hover / click / open / close UI sounds; the scene's own leap, cast and bobber
+  splash sounds; a whoosh on the swoop; `beginPlay` restores the biome music + ambience (the opening sets its own).
+- Scene (`src/game/menuscene.js`, `createMenuScene({W, H, look, boat, lowPower, hq, dev})`): the intro's WebGL2 voxel
+  engine (`src/gfx/voxgl.js`) and world models (exported from `intro3d.js`: `islandModel`, `turbineModel`,
+  `rotorModel`, `cityModel`, `globeModel`, `cloudModel`, `bobberModel`, `ISLE`, `SUN`, `LIGHT`, `SUN_COL`). The camera sits
+  BEHIND the boat over the angler's left shoulder looking out to the horizon: the (OS)cean island with its turbines and
+  glass city bubble right of centre, a far island left, the green glass globe in the sky, drifting voxel clouds (no
+  reflection: no white smears on the near water), 4 voxel gulls gliding in lazy circles with now-and-then wing beats,
+  the save's boat (tier + parts) rocking on the shared swell, Bubbles the toy grouper bobbing off the port bow (idle,
+  waves, turns to stare), fish leaping out of the sea every ~5.6 s (deterministic events, honk / koi / parrot / betta /
+  gourami / zebrafish / puffer sprites seen from the camera's side) with droplet + mist splashes in and out, the bobber
+  nibbling, sun-glitter sparkle stars twinkling on the water. The angler (wardrobe look, rod, bubble helmet + sprout)
+  holds the end of the cast with the rod out over the water (`cast` held, sprite yaw 215: from behind, rod to the
+  right); every 15 s it reels the bobber in and casts again (the bobber flies an arc, splashes down). The angler is
+  composited in 2D over the GL frame (the nearest thing to the camera) so its glass helmet stays truly translucent
+  (the billboard pass cuts alpha < 0.45); the rod tip is unprojected at its depth for the GL line. Everything is a
+  function of the scene time `t` (no simulation state): `S.render(ctx, t, {swoop, swoopKind: 'dive' | 'sky', drift,
+  push, exposure, flash})` can draw any moment (key art). Post: bloom 0.3, mild far DOF, flare only when the sun is in
+  frame, `rays: 0` (no god rays), sky arcs off (`arcs: [0,0,0,0]`), no ripple ring. On a software rasteriser it
+  rebuilds the engine with `lowPower` (half-res, no planar reflection; `?menuhq` keeps full quality). Swoops: `dive`
+  (Continue) cranes over the shoulder and down onto the bobber, ending in an aqua-white flash; `sky` (New Game) cranes up
+  and flies to the horizon while the exposure rises into white. Without WebGL2 a flat Aero backdrop + the 2D angler.
+- Fish title (`src/gfx/fishtitle.js`): `buildFishTitle(text, {weight, gap, letters})` lays out letters in units (cap
+  height 10, stroke weight 2) from stroke paths (lines, chained cubics, an ellipse); fish are sized from their rig
+  geometry so their box height matches the stroke (`SIZE_K` per species) and placed nose to tail along the strokes
+  (`line`), stacked upright (`upright`, solid kinds), around a ring (`ring`) or as one chain creature along the whole
+  path (`eel`). FISHTOP: **F** clownfish (`honk`), **I** Deep Blue seahorses (`seahorse` + the `ocean` mutation),
+  **S** the Gaslight Magma Eel (`preciouseel`, a chain creature following the S), **H** koi, **T** blue gourami (tangs),
+  **O** a turning ring of pufferfish, **P** parrotfish (stem + bowl). `drawFishTitle(ctx, cx, cy, scale, t, o)` (scale
+  = px per unit; works on any context / transform, fish render at the device scale): fish swim in place (tail frames,
+  bob, sway), the O's ring turns, the eel ripples; assembly (`o.assemble`, ~2.6 s): fish swim in from off-screen on
+  curves (left half from the left, right half from the right), the eel slithers in along its path, the backing fades in
+  letter by letter; every 3.4 s one fish breaks formation for a loop and swims back (`o.breaks`). Behind the fish a
+  pixel-art water-glass backing (the stroke mask at device resolution: 1 px pale rim, deep bottom edge, a gloss line
+  inside the top, banded translucent aqua body, a few glints) plus a hard navy drop shadow, so the word reads at a
+  glance. `warmFishTitle(title, scale, zk)` builds the sheets (true when ready).
+- Key art (`src/dev/keyart.js` can do the same as `src/dev/menuscene.js`): `const S = createMenuScene({W, H, look, boat,
+  hq: true})`, call `S.build(ms)` until `S.ready`, `warmFishTitle(null, scale, zk)` until true, then
+  `S.render(ctx, t)` and `drawFishTitle(ctx, W / 2, H * 0.2, scale, t, {assemble: false})`; `S.angler()` gives the
+  angler's screen anchors; `dev: {yaw, rest: [eye xyz, target xyz, fov], bobber, sun, grouper}` re-frames the shot.
+- URL flags: `?nomenu` skips the menu, `?skipintro` skips the menu and the opening (tools/perf.mjs, tests/voices.mjs),
+  `?fresh` still starts a new save (the menu then shows without Continue), `?menuhq` full-quality scene on software GL.
+  tests/smoke.mjs CLICKS THROUGH the menu (checks it shows, builds, has no Continue on a fresh save, clicks New Game,
+  cuts the swoop with Enter, then plays the opening as before); tests/audio-samples.mjs passes `?nomenu`. Test hooks:
+  `menu.ready`, `menu.phase`, `menu.buttonRect(id)`, `menu.activate(id)`, `menu.seek(t)`, `menu.hasSave`.
+- Dev previews: `node tools/build.mjs --dev menuscene` -> `dev/menuscene.html?t=9 (&title=0 &tt= &swoop=0..1&kind=dive|sky
+  &yaw= &rest=[..] &bobber=[..] &sun=[..])`; `--dev fishtitle` -> `dev/fishtitle.html?t=20&asm=0 (&L=S&sp=noodle&k=0.7
+  &text=SO &scale= &zk=)`.

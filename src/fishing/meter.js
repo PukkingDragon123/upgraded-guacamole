@@ -32,6 +32,7 @@ import { drawText, measureText } from '../gfx/font.js';
 import { voxelFishIcon } from '../fish/fishicon.js';
 import { word3D } from './cinematics.js';
 import { PAL, pxFrame, pxHalo, pxCaret, unitOf } from './pixui.js';
+import { cornerInsets } from '../ui/aero.js'; // [round35] round porthole corners
 import { drawNukeButton } from './nukebtn.js';
 import {
   stripGeo, baseArt, causticArt, waveArt, plantsArt, kelpArt, zoneArt, glowArt, grateArt, fishSil, buoyArt,
@@ -182,6 +183,14 @@ function drawGlass(ctx, L, x0, y0) {
   ctx.fillStyle = 'rgba(255,255,255,0.32)';
   for (let i = 0; i < 6; i++) ctx.fillRect(x0 + (6 + i * 2) * u, y0 + (6 - i) * u, 2 * u, u);
   for (let i = 0; i < 4; i++) ctx.fillRect(x0 + (13 + i * 2) * u, y0 + (6 - i) * u, 2 * u, u);
+  // [round35] round the porthole: ink quarter-circle corner masks (3 units) over the strip's corners
+  const CI = cornerInsets(3);
+  ctx.fillStyle = INK;
+  for (let j = 0; j < 3; j++) {
+    const k = CI[j] * u;
+    if (!k) continue;
+    for (const yy of [y0 + j * u, y0 + L.h - (j + 1) * u]) { ctx.fillRect(x0, yy, k, u); ctx.fillRect(x0 + L.w - k, yy, k, u); }
+  }
 }
 
 // Bake the strip's layers ahead of the fight (one per call; call while waiting for a bite).
@@ -233,7 +242,7 @@ function drawTrack(ctx, F, B, L, t) {
   const surfAt = (cx) => G.surf[(clamp(cx, 0, W - 1) + offF) % (W + P)];
   // the zone water (clear calm teal) and the danger ends (coral chop / amber murk)
   if (!shield && (B.inZone || beat)) {
-    const a = beat ? 0.7 + 0.3 * (Math.floor(t * 12) % 2) : clamp01(0.45 + 0.25 * Math.sin(t * 3) + B.steady * 0.3);
+    const a = beat ? 0.7 + 0.3 * (Math.floor(t * 12) % 2) : clamp01(0.45 + 0.25 * Math.sin(t * 3) + B.steady * 0.3 + (B.zoneFlash || 0) * 0.5); // [feel35] a pulse on entering
     ctx.globalAlpha = a;
     ctx.drawImage(glowArt(L, zq(zoneW), Math.floor(t * 5) % 2), x0, y0, w, L.h);
     ctx.globalAlpha = 1;
@@ -494,7 +503,7 @@ function drawWake(ctx, L, top) {
 // The marker: the hooked fish swimming in the water, the line coming down to it through the surface.
 function drawMarker(ctx, F, B, L, t, surfAt) {
   const S = L.S, u = L.u, y0 = Math.round(L.cy - L.h / 2);
-  const m = B.marker;
+  const m = B.mShow ?? B.marker; // [feel35] the eased marker (snaps and kicks slide instead of teleporting)
   const x = Math.round(mx(L, m));
   const inZ = B.inZone && !B.boss?.shielded && !B.shielded;
   const red = B.redFlash > 0.3 && Math.floor(t * 16) % 2;
@@ -560,6 +569,20 @@ function drawMarker(ctx, F, B, L, t, surfAt) {
       ctx.fillStyle = INK; ctx.fillRect(x + dx - 1, y0 + dy - 1, ds + 2, ds * 2 + 2);
       ctx.fillStyle = '#e4f6d8'; ctx.fillRect(x + dx, y0 + dy, ds, ds * 2);
       ctx.fillStyle = '#ffffff'; ctx.fillRect(x + dx, y0 + dy, 1, ds);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // [feel35] drift chevrons: which way the fish is heading on the strip and how fast (aqua toward the zone, coral away
+  // from it), so you can tell before it leaves the zone whether to spin faster or ease off
+  if (!B.beat && !B.stunned && B.mode !== 'hookset' && Math.abs(mv) > 0.1) {
+    const dir = mv > 0 ? 1 : -1, toward = m * dir < 0 || Math.abs(m) < B.zoneW * 0.5;
+    const n = Math.min(3, 1 + Math.floor((Math.abs(mv) - 0.1) / 0.35));
+    const cs = Math.max(2, Math.round(3 * S)), lead = Math.round(iw * 0.5 + 6 * S), gap = cs + Math.round(3 * S);
+    const cyc = Math.floor(t * 8) % 3;
+    for (let i = 0; i < n; i++) {
+      const cx = x + dir * (lead + i * gap), cy = Math.round(L.cy + u);
+      ctx.globalAlpha = i === cyc % n ? 1 : 0.55;
+      pxCaret(ctx, cx, cy, cs, dir > 0 ? 'right' : 'left', toward ? '#8ff6ff' : '#ff9a7a');
     }
     ctx.globalAlpha = 1;
   }

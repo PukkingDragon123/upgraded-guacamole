@@ -9,6 +9,13 @@
 // [bubble34] Round accents are back as PIXEL BUBBLES (the PIXEL BUBBLE KIT at the very bottom): orbs / knobs, badges,
 // glows, glass plates, icon-only square buttons (close X, zoom, ...), toggles and slider thumbs are hand-stepped pixel
 // circles / capsules with a dark outline, banded shading, a gloss arc, a glint and a faint iridescent rim.
+// [round35] NO SQUARE UI (user: "no square UI, make it like rounded pixel art, well shaded, beautiful"): every surface
+// corner is now a ROUND pixel corner (an exact hand-stepped quarter circle, cornerOf / cornerInsets / roundInsets),
+// 'pill' = fully round capsule ends, and surfaces are shaded like the bubble kit: 1 px dark outline, a light rim
+// top-left / shade rim bottom-right, banded body, a rounded glossy Aero LENS over the top with a white gloss stroke
+// hugging its top-left curve and a glint, a reflected-light glow band, a soft shade row above the bottom rim and faint
+// iridescent pixels on the lower corners of pale glass. Shadows, halos, rings, paths, brackets and bars follow the
+// same rounded masks (see the PIXEL KIT). Still cached per size, still the nearest `.hi` twin (no blur).
 //
 //   AERO                         palette tokens (sky, aqua, grass, glass, ink, gloss ...)
 //   AERO_TONES                   named surface tones ('aqua','green','orange','red','purple','glass','white','clear','sky','grass','dark','deep')
@@ -139,24 +146,56 @@ function rgbOf(hex) {
 // ---------------------------------------------------------------- surface rasteriser
 // SURFACE OPTIONS (o):
 //   tone (name or object) | top, mid, bot, a:[a0,a1], edge, edgeA
-//   r: corner size ('pill' = by height) -> a STEPPED pixel notch (see notchOf), shape: 'rect' | 'tab' (notched top only) |
-//      'bottom' (notched bottom only)
-//   gloss 0..1 (flat sheen band over the top), glossH (px), rim 0..1 (inner bevel: light top-left, shade bottom-right),
+//   r: corner radius px ('pill' = fully round ends) -> a ROUND pixel corner (cornerOf / cornerInsets), shape: 'rect' |
+//      'tab' (rounded top only) | 'bottom' (rounded bottom only); iris (iridescent lower-corner rim; default on pale tones)
+//   gloss 0..1 (rounded glossy lens over the top), glossH (px), rim 0..1 (inner bevel: light top-left, shade bottom-right),
 //   glow 0..1 (reflected light band along the bottom), streak (diagonal pixel reflections), inset (recessed: the bevel
 //   flips and a shadow row falls under the top edge), bubbles (n tiny pixel twinkles), sparkle (pixel star top-left),
 //   ring: n (frame only: a 2n px band, the hole is transparent), depth (rows of a darker lip along the bottom), seed
-// [pixui30] Everything is PIXEL ART at the logical resolution: stepped corners (no arcs), a crisp 1 px dark outline,
+// [pixui30] Everything is PIXEL ART at the logical resolution ([round35]: ROUND pixel corners), a crisp 1 px dark outline,
 // a 1 px light/dark bevel, flat colour bands with a checker-dithered row between them (no smooth gradients). The `.hi`
 // twin for the 2x UI layer is the same art scaled up by nearest neighbour, so chrome pixels match the pixel fonts.
 // (`curve`, `smooth`, `voxel` and `block` are accepted and ignored.)
+// [round35] ROUNDED pixel corners (user: "no square UI, make it like rounded pixel art, well shaded, beautiful"):
+// every surface corner is a quarter of an exact hand-stepped pixel circle (cornerInsets(R), the [bubble34] circle
+// tables), never a notch and never anti-aliased. cornerOf(r, w, h) -> the corner RADIUS in px: 'pill' = fully round
+// ends (a capsule), numbers clamp to 3..12 (r <= 0 still gets a 2 px round), capped at half the short side.
+// notchOf is the legacy name (it returns the radius now); NOTCHES is kept for old imports only.
 export const NOTCHES = [[], [1], [2, 1], [3, 2, 1]];
-// corner radius (logical px or 'pill') -> notch depth 0..3
-export function notchOf(r, w, h) {
-  let n;
-  if (r === 'pill') n = h < 10 ? 1 : h < 24 ? 2 : 3;
-  else { r = r ?? 6; n = r <= 0 ? 0 : r <= 2 ? 1 : r <= 9 ? 2 : 3; }
-  while (n > 0 && (n * 2 + 1 > w || n * 2 + 1 > h)) n--;
-  return n;
+export function cornerOf(r, w = 999, h = 999) {
+  const m = Math.floor(Math.min(w, h) / 2);
+  let R;
+  if (r === 'pill') R = m;
+  else { r = r ?? 6; R = r <= 0 ? 2 : Math.round(Math.max(3, Math.min(12, r))); }
+  return Math.max(0, Math.min(m, R));
+}
+export const notchOf = cornerOf;
+// quarter-circle corner insets for radius R (row 0 = the outermost row): hand-tuned up to 12 so they read round
+const CORNER = {
+  0: [], 1: [1], 2: [1, 0], 3: [2, 1, 0], 4: [2, 1, 0, 0], 5: [3, 1, 1, 0, 0], 6: [4, 2, 1, 1, 0, 0], 7: [4, 3, 2, 1, 0, 0, 0],
+  8: [5, 3, 2, 1, 1, 0, 0, 0], 9: [6, 4, 3, 2, 1, 1, 0, 0, 0], 10: [6, 4, 3, 2, 2, 1, 1, 0, 0, 0],
+  11: [7, 5, 4, 3, 2, 1, 1, 0, 0, 0, 0], 12: [8, 6, 4, 3, 2, 2, 1, 1, 0, 0, 0, 0],
+};
+export function cornerInsets(R) {
+  R = Math.max(0, Math.round(R));
+  if (CORNER[R]) return CORNER[R];
+  const v = circleInsets(R * 2).slice(0, R);
+  CORNER[R] = v;
+  return v;
+}
+// per-row insets of a w x h rounded rect (shape 'tab' = round top only, 'bottom' = round bottom only), cached
+const insMemo = new Map();
+export function roundInsets(w, h, r, shape = 'rect') {
+  const R = typeof r === 'number' && r < 0 ? 0 : cornerOf(r, w, h);
+  const key = `${w}|${h}|${R}|${shape}`;
+  let v = insMemo.get(key);
+  if (v) return v;
+  const CI = cornerInsets(R);
+  v = new Int16Array(h);
+  for (let y = 0; y < h; y++) v[y] = shape !== 'bottom' && y < R ? CI[y] : shape !== 'tab' && h - 1 - y < R ? CI[h - 1 - y] : 0;
+  if (insMemo.size > 2000) insMemo.delete(insMemo.keys().next().value);
+  insMemo.set(key, v);
+  return v;
 }
 function nearestHi(c) {
   return withHi(c, () => {
@@ -174,57 +213,78 @@ function surfaceTex(w, h, o) { return nearestHi(pixelSurface(w, h, o)); }
 
 const mixC = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const WHITE = [255, 255, 255];
+const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+// [round35] the surface raster: a rounded pixel mask, then (outside in) a 1 px dark outline, a 1 px rim (light on the
+// top-left, shade on the bottom-right, faint iridescent pixels on the lower corners of pale glassy tones), banded body
+// tones with checker-dithered seams, a rounded glossy Aero LENS over the top (two tones + a white gloss stroke hugging
+// its top-left curve + a bubble-kit glint), a reflected-light glow band and a 1 px soft shade above the bottom rim.
 function pixelSurface(w, h, o) {
   const T = typeof o.tone === 'object' ? o.tone : o.tone ? toneOf(o.tone) : {};
   const top = rgbOf(o.top || T.top || '#ffffff'), mid = rgbOf(o.mid || T.mid || o.top || '#d8f0ff'), bot = rgbOf(o.bot || T.bot || '#8cc8ec');
   const A = o.a || T.a || [1, 1];
   let edge = rgbOf(o.edge || T.edge || '#0b4a8a'), edgeA = o.edgeA ?? T.edgeA ?? 1;
   // the outline is always DARK: a white / pale edge becomes a deep shade of the body colour
-  if (!o.lightEdge && edge[0] * 0.3 + edge[1] * 0.59 + edge[2] * 0.11 > 170) { edge = mixC(bot, [4, 20, 50], 0.66); edgeA = Math.max(edgeA, 0.9); }
+  if (!o.lightEdge && lum(edge) > 170) { edge = mixC(bot, [4, 20, 50], 0.66); edgeA = Math.max(edgeA, 0.9); }
   const glowC = rgbOf(o.glowColor || T.glow || '#ffffff');
   const shape = o.shape || 'rect';
   const gloss = o.gloss ?? 0.6, rim = o.rim ?? 0.8, glow = o.glow ?? 0.5;
-  const N = NOTCHES[notchOf(o.r, w, h)];
+  const R = cornerOf(o.r, w, h);
+  const INS = roundInsets(w, h, o.r, shape);
   const ringW = o.ring ? Math.min(Math.floor(Math.min(w, h) / 2) - 1, (o.ring | 0) * 2) : 0;
-  const rowIns = (y) => {
-    if (shape !== 'bottom' && y < N.length) return N[y];
-    if (shape !== 'tab' && h - 1 - y < N.length) return N[h - 1 - y];
-    return 0;
-  };
   const M = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) { const k = rowIns(y); for (let x = k; x < w - k; x++) M[y * w + x] = 1; }
+  for (let y = 0; y < h; y++) { const k = INS[y]; for (let x = k; x < w - k; x++) M[y * w + x] = 1; }
   if (ringW > 0) {
-    const hx0 = ringW, hy0 = ringW, hx1 = w - ringW, hy1 = h - ringW;
-    for (let y = hy0; y < hy1; y++) {
-      const k = y === hy0 || y === hy1 - 1 ? 1 : 0;
-      for (let x = hx0 + k; x < hx1 - k; x++) M[y * w + x] = 0;
-    }
+    // the hole of a frame ring has rounded corners too (radius shrinks by the band width)
+    const hx0 = ringW, hy0 = ringW, hw = w - ringW * 2, hh = h - ringW * 2;
+    const HI2 = roundInsets(hw, hh, Math.max(2, R - ringW + 2));
+    for (let y = 0; y < hh; y++) { const k = HI2[y]; for (let x = hx0 + k; x < hx0 + hw - k; x++) M[(hy0 + y) * w + x] = 0; }
   }
   const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h && M[y * w + x] === 1;
-  // 4-neighbour distance to the outside (1 = outline, 2 = bevel), capped at 4
+  // 4-neighbour distance to the outside (1 = outline, 2 = rim), capped at 6 (breadth-first, one pass)
   const D = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) D[i] = M[i] ? 9 : 0;
-  for (let pass = 1; pass <= 4; pass++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x;
-    if (D[i] !== 9) continue;
-    const nb = (xx, yy) => (xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : D[yy * w + xx]);
-    if (nb(x - 1, y) === pass - 1 || nb(x + 1, y) === pass - 1 || nb(x, y - 1) === pass - 1 || nb(x, y + 1) === pass - 1) D[i] = pass;
+  const q = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!M[y * w + x]) continue;
+    if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) { D[y * w + x] = 1; q.push(y * w + x); }
   }
-  // vertical colour regions: sheen band (2 tones), body bands, glow band; a checker row dithers each seam
-  const gH = gloss > 0 && !o.inset ? Math.max(2, Math.min(Math.round(h * 0.6), Math.round(o.glossH ?? Math.min(26, h * 0.42)))) : 0;
+  for (let qi = 0; qi < q.length; qi++) {
+    const i = q[qi], d = D[i];
+    if (d >= 6) continue;
+    const x = i % w, y = (i - x) / w;
+    if (x > 0 && M[i - 1] && !D[i - 1]) { D[i - 1] = d + 1; q.push(i - 1); }
+    if (x < w - 1 && M[i + 1] && !D[i + 1]) { D[i + 1] = d + 1; q.push(i + 1); }
+    if (y > 0 && M[i - w] && !D[i - w]) { D[i - w] = d + 1; q.push(i - w); }
+    if (y < h - 1 && M[i + w] && !D[i + w]) { D[i + w] = d + 1; q.push(i + w); }
+  }
+  for (let i = 0; i < w * h; i++) if (M[i] && !D[i]) D[i] = 7;
+  // vertical colour regions: gloss lens (2 tones), body bands, glow band; a checker row dithers each seam
+  const gH = gloss > 0 && !o.inset && !ringW ? Math.max(2, Math.min(Math.round(h * 0.6), Math.round(o.glossH ?? Math.min(26, h * 0.42)))) : 0;
   const bodyH = h - gH;
   const nb = bodyH < 10 ? 1 : bodyH < 34 ? 2 : bodyH < 120 ? 3 : 4;
   const glowH = glow > 0 && h >= 8 ? Math.max(1, Math.round(Math.min(10, h * 0.16))) : 0;
   const dep = Math.max(0, Math.min(Math.floor(h / 4), o.depth | 0));
   const sideC = mixC(mid, edge, 0.55);
-  // sheen: two flat tones between the light top colour and the body (kept dark enough for white labels)
+  // lens: two flat tones between the light top colour and the body (kept dark enough for white labels)
   const gTop = mixC(mixC(top, mid, 0.18), WHITE, gloss * 0.22), gLow = mixC(mixC(top, mid, 0.55), WHITE, gloss * 0.08);
   const bandCol = (i) => {
-    const t = gH ? (i + 0.5) / nb : (i + 0.5) / nb * 0.999;
-    const s = gH ? 0.35 + t * 0.65 : t; // top -> mid -> bot position
+    const t = (i + 0.5) / nb;
+    const s = gH ? 0.35 + t * 0.65 : t * 0.999; // top -> mid -> bot position
     return s < 0.5 ? mixC(top, mid, s / 0.5) : mixC(mid, bot, (s - 0.5) / 0.5);
   };
   const BANDS = []; for (let i = 0; i < nb; i++) BANDS.push(bandCol(i));
+  const marginC = gH ? mixC(mixC(top, mid, 0.62), BANDS[0], 0.5) : null;
+  // the lens: inside the rim (1 px body margin on bigger widgets), round bottom corners, from row 2 to gH
+  const lm = h >= 16 && w >= 28 ? 3 : 2;
+  const rb = Math.max(0, Math.min(Math.floor((gH - 2) / 2), Math.max(1, Math.round(R * 0.6)), 6));
+  const LB = cornerInsets(rb);
+  const lensL = (y) => (y < 2 || y >= gH ? 1e9 : INS[y] + lm + (gH - 1 - y < rb ? LB[gH - 1 - y] : 0));
+  const inLens = (x, y) => { const k = lensL(y); return k < 1e8 && x >= k && x < w - k && D[y * w + x] >= lm; };
+  const glintOn = gloss > 0 && gH >= 6 && w >= 20;
+  const strokeSpan = Math.round((w - 2 * R) * 0.34 + R * 0.5);
+  const strokeTall = Math.max(1, Math.min(Math.ceil(gH * 0.5) - 1, Math.round(R * 0.5) + 1));
+  const lensTop = (() => { for (let y = 2; y < gH; y++) if (lensL(y) < w / 2) return y; return 2; })();
+  const lightTone = lum(mid) > 150;
+  const iris = o.iris ?? (lightTone && !o.inset && h >= 9);
   const seed = o.seed ?? (w * 7 + h * 13);
   const period = Math.max(60, Math.round(w * 0.9));
   const b = new PixelBuffer(w, h);
@@ -233,18 +293,21 @@ function pixelSurface(w, h, o) {
   const colAt = (x, y) => {
     const chk = ((x + y) & 1) === 0;
     if (y < gH) {
-      const half = gH >= 6 ? Math.ceil(gH / 2) : gH;
-      if (y < half) return y === half - 1 && half < gH && chk ? gLow : gTop;
-      return y === gH - 1 && chk ? BANDS[0] : gLow;
+      if (inLens(x, y)) {
+        const half = gH >= 6 ? Math.ceil((gH + 2) / 2) : gH;
+        if (y < half) return y === half - 1 && half < gH && chk ? gLow : gTop;
+        return gLow;
+      }
+      return y === gH - 1 && chk ? BANDS[0] : marginC;
     }
     const by = y - gH;
     let i = Math.min(nb - 1, Math.floor((by / Math.max(1, bodyH)) * nb));
-    // dither the first row of each band with the band above
+    // dither the first row of each band with the band above (the lens seam is crisp: the Aero gloss edge)
     if (i > 0 && Math.floor(((by - 1) / Math.max(1, bodyH)) * nb) < i && chk) i--;
     let c = BANDS[i];
     if (glowH && y >= h - 1 - glowH - dep) {
       const first = y === h - 1 - glowH - dep;
-      if (!first || chk) c = mixC(c, glowC, glow * 0.4);
+      if (!first || chk) c = mixC(c, glowC, glow * 0.45);
     }
     return c;
   };
@@ -265,14 +328,40 @@ function pixelSurface(w, h, o) {
         else if (dd === 2 && (!inside(x, y + 2) || !inside(x + 2, y))) c = mixC(c, WHITE, 0.35 * Math.max(0.4, rim));
       } else if (dd === 2 && rim > 0) {
         const up = !inside(x, y - 2), dn = !inside(x, y + 2), lf = !inside(x - 2, y), rt = !inside(x + 2, y);
-        if (up || (lf && !dn)) c = mixC(c, WHITE, 0.25 + rim * 0.45);
-        else if (dn || rt) c = mixC(c, edge, 0.12 + rim * 0.22);
+        if (up || (lf && !dn)) c = mixC(c, WHITE, 0.3 + rim * 0.45);
+        else if (dn || rt) {
+          c = mixC(c, edge, 0.12 + rim * 0.22);
+          // [round35] faint soap-bubble iridescence on the rounded lower / right corners of pale glassy surfaces
+          if (iris && R >= 4) {
+            const qx = x + 0.5 - Math.max(R, Math.min(w - R, x + 0.5)), qy = y + 0.5 - Math.max(R, Math.min(h - R, y + 0.5));
+            if (qx && qy) c = mixC(c, irisAt((Math.atan2(qy, qx) * 180) / Math.PI), 0.45);
+          }
+        }
+      } else if (!o.inset && dd === 3 && h >= 14 && rim > 0 && !inside(x, y + 3) && y > gH) {
+        c = mixC(c, edge, 0.08 + rim * 0.06); // a soft shade row above the bottom rim (roundness)
       } else if (o.streak && dd >= 3 && y >= gH * 0.6) {
         const s = (x + y + seed * 3) % period;
         if (s >= 0 && s < 9) c = mixC(c, WHITE, 0.09); else if (s >= 14 && s < 16) c = mixC(c, WHITE, 0.07);
       }
+      // [round35] the white gloss stroke: along the lens top from its left curve, then a gap and a short dash
+      if (gH >= 4 && gloss > 0 && inLens(x, y)) {
+        const topEdge = !inLens(x, y - 1), leftEdge = !inLens(x - 1, y);
+        const xr = x - INS[y];
+        if ((topEdge && (xr < strokeSpan || (xr >= strokeSpan + 2 && xr < strokeSpan + 2 + Math.max(2, Math.round(strokeSpan * 0.18))))) || (leftEdge && y < lensTop + strokeTall)) {
+          c = mixC(c, WHITE, gloss >= 0.5 ? 0.92 : 0.6);
+        }
+      }
       put(i, c, a);
     }
+  }
+  // the glint (the bubble kit's): a little white pixel cluster just inside the stroke's corner
+  if (glintOn) {
+    const gy = lensTop + 1, gx = lensL(gy) + 1;
+    const W1 = packRGB(255, 255, 255);
+    const ok = (xx, yy) => inLens(xx, yy) && inLens(xx, yy - 1) && inLens(xx - 1, yy);
+    if (ok(gx, gy)) b.set(gx, gy, W1);
+    if (gH >= 12 && h >= 22 && ok(gx + 1, gy)) b.set(gx + 1, gy, W1);
+    if (gH >= 12 && h >= 22 && ok(gx, gy + 1)) b.set(gx, gy + 1, W1);
   }
   const nbub = o.bubbles | 0;
   for (let k = 0; k < nbub; k++) {
@@ -280,9 +369,10 @@ function pixelSurface(w, h, o) {
     const bx = Math.round(w * (0.08 + 0.84 * hash1(k + 7, seed + 1))), by = Math.round(h * (0.55 + 0.38 * hash1(k + 3, seed + 2)));
     ringInto(b, D, w, h, bx, by, rr);
   }
-  if (o.sparkle) sparkleInto(b, D, w, Math.round(Math.min(w * 0.12, 8)) + 3, 4, o.sparkle === true ? 2 : Math.min(2, o.sparkle));
+  if (o.sparkle) sparkleInto(b, D, w, Math.round(Math.min(w * 0.12, 8)) + 3 + R, 4 + (gH ? 2 : 0), o.sparkle === true ? 2 : Math.min(2, o.sparkle));
   return b.toCanvas();
 }
+
 function blend(d, i, r, g, bl, sa) {
   const c = d[i], a = (c >>> 24) / 255;
   const na = sa + a * (1 - sa);
@@ -317,7 +407,7 @@ function sparkleInto(b, mask, w, cx, cy, s) {
 
 function surfKey(w, h, o) {
   const t = typeof o.tone === 'object' ? JSON.stringify(o.tone) : o.tone || '';
-  return `s|${w}|${h}|${t}|${o.top || ''}|${o.mid || ''}|${o.bot || ''}|${o.a || ''}|${o.edge || ''}|${o.edgeA ?? ''}|${o.r ?? ''}|${o.shape || ''}|${o.gloss ?? ''}|${o.glossH ?? ''}|${o.curve ?? ''}|${o.rim ?? ''}|${o.glow ?? ''}|${o.glowColor || ''}|${o.streak ? 1 : 0}|${o.inset ? 1 : 0}|${o.bubbles | 0}|${o.sparkle || 0}|${o.seed ?? ''}|${o.ring | 0}|${o.depth | 0}|${o.lightEdge ? 1 : 0}`;
+  return `s|${w}|${h}|${t}|${o.top || ''}|${o.mid || ''}|${o.bot || ''}|${o.a || ''}|${o.edge || ''}|${o.edgeA ?? ''}|${o.r ?? ''}|${o.shape || ''}|${o.gloss ?? ''}|${o.glossH ?? ''}|${o.curve ?? ''}|${o.rim ?? ''}|${o.glow ?? ''}|${o.glowColor || ''}|${o.streak ? 1 : 0}|${o.inset ? 1 : 0}|${o.bubbles | 0}|${o.sparkle || 0}|${o.seed ?? ''}|${o.ring | 0}|${o.depth | 0}|${o.lightEdge ? 1 : 0}|${o.iris ?? ''}|r35`;
 }
 
 export function aeroSurface(w, h, o = {}) {
@@ -353,23 +443,47 @@ export function aeroText(ctx, text, x, y, o = {}) {
 // ---------------------------------------------------------------- [phase8:ui] focus brackets
 // drawPixelBrackets(ctx, x, y, w, h, t, {col, ink, k, gap}) four chunky pixel corner brackets that tick in and out
 //   (the 'look here' / selected marker that replaces pulsing rings); drawFocusBrackets(ctx, cx, cy, r, t, o) centred.
+// [round35] the brackets are ROUNDED pixel corners now: a quarter of a rounded ring (thickness T, radius ~L/2) with
+// short arms, a 1 px ink outline; four cached orientations per size
+function bracketTex(L, T, col, ink, corner) {
+  return aeroCached(`brk35|${L}|${T}|${col}|${ink}|${corner}`, () => {
+    const S = L + 2, c = makeCanvas(S, S), g = ctxOf(c);
+    const Rb = Math.max(T + 2, Math.round(L * 0.55));
+    const oi = cornerInsets(Rb), ii = cornerInsets(Math.max(1, Rb - T));
+    // the bracket in the top-left orientation, art at offset (1, 1); outer ring = shape, inner = minus
+    const inB = (x, y) => {
+      if (x < 0 || y < 0 || x >= L || y >= L) return false;
+      if (y < Rb && x < oi[y]) return false; // outside the outer round corner
+      const ix = x - T, iy = y - T;
+      if (ix < 0 || iy < 0) return true;
+      const k = iy < ii.length ? ii[iy] : 0;
+      return ix < k; // inside the ring band, before the inner curve
+    };
+    const fl = (x, y) => (corner === 'tl' ? [x, y] : corner === 'tr' ? [L - 1 - x, y] : corner === 'bl' ? [x, L - 1 - y] : [L - 1 - x, L - 1 - y]);
+    for (const pass of [0, 1]) {
+      g.fillStyle = pass ? col : ink;
+      for (let y = -1; y <= L; y++) for (let x = -1; x <= L; x++) {
+        const on = inB(x, y);
+        const near = on || inB(x - 1, y) || inB(x + 1, y) || inB(x, y - 1) || inB(x, y + 1);
+        if (pass ? !on : !near) continue;
+        const [fx, fy] = fl(x, y);
+        g.fillRect(fx + 1, fy + 1, 1, 1);
+      }
+    }
+    return pixelArt(c);
+  });
+}
 export function drawPixelBrackets(ctx, x, y, w, h, t = 0, o = {}) {
   const k = Math.max(1, Math.round(o.k ?? 1));
   const col = o.col || '#ffffff', ink = o.ink || '#0a3e74';
   const off = (o.gap ?? 0) + ((Math.sin(t * 6) > 0 ? 1 : 0) + (o.bounce ? Math.round(Math.abs(Math.sin(t * 3)) * 2) : 0)) * k;
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   const L = Math.max(4, Math.round(Math.min(w, h) * 0.22)) + 2 * k, T = 2 * k;
-  const corners = [[x - off, y - off, 1, 1], [x + w + off, y - off, -1, 1], [x - off, y + h + off, 1, -1], [x + w + off, y + h + off, -1, -1]];
-  for (const pass of [0, 1]) {
-    ctx.fillStyle = pass ? col : ink;
-    const e = pass ? 0 : 1;
-    for (const [cx, cy, sx, sy] of corners) {
-      const x0 = sx > 0 ? cx - e : cx - L - e, y0 = sy > 0 ? cy - e : cy - T - e;
-      ctx.fillRect(x0, y0, L + e * 2, T + e * 2);
-      const x1 = sx > 0 ? cx - e : cx - T - e, y1 = sy > 0 ? cy - e : cy - L - e;
-      ctx.fillRect(x1, y1, T + e * 2, L + e * 2);
-    }
-  }
+  const S = L + 2;
+  ctx.drawImage(bracketTex(L, T, col, ink, 'tl'), x - off - 1, y - off - 1);
+  ctx.drawImage(bracketTex(L, T, col, ink, 'tr'), x + w + off - S + 1, y - off - 1);
+  ctx.drawImage(bracketTex(L, T, col, ink, 'bl'), x - off - 1, y + h + off - S + 1);
+  ctx.drawImage(bracketTex(L, T, col, ink, 'br'), x + w + off - S + 1, y + h + off - S + 1);
 }
 export function drawFocusBrackets(ctx, cx, cy, r, t = 0, o = {}) {
   drawPixelBrackets(ctx, cx - r, cy - r, r * 2, r * 2, t, { gap: 2, bounce: true, ...o });
@@ -502,7 +616,6 @@ export function drawAeroButton(ctx, x, y, w, h, o = {}) {
   const look = btnLook(T, st);
   const r = o.radius ?? 'pill';
   const down = st === 'down';
-  const n = notchOf(r, w, h);
   // [bubble34] an icon-only square button is a round pixel BUBBLE button (o.bubble forces it on / off)
   const bub = o.bubble ?? (!o.label && !!o.icon && Math.abs(w - h) <= 3 && Math.min(w, h) >= 11);
   let lift;
@@ -510,13 +623,8 @@ export function drawAeroButton(ctx, x, y, w, h, o = {}) {
     const d = Math.min(w, h);
     lift = bubbleButtonBody(ctx, x + Math.floor((w - d) / 2), y + Math.floor((h - d) / 2), d, T, st);
   } else {
-    // [pixui30] hover halo: a 1 px pale pixel ring hugging the stepped outline
-    if (st === 'hover') {
-      ctx.fillStyle = rgba(T.glow || '#bff4ff', 0.5);
-      ctx.fillRect(x + n, y - 2, w - n * 2, 1);
-      ctx.fillRect(x - 1, y + n - 1, 1, h - n * 2 + 1);
-      ctx.fillRect(x + w, y + n - 1, 1, h - n * 2 + 1);
-    }
+    // [round35] hover halo: a 1 px pale pixel ring hugging the rounded outline (cached ring texture)
+    if (st === 'hover') pixelHalo(ctx, x, y - 1, w, h, r, T.glow || '#bff4ff', 0.6);
     const key = `btn|${w}|${h}|${r}|${typeof toneName === 'object' ? JSON.stringify(toneName) : toneName}|${st}`;
     const c = aeroCached(key, () => surfaceTex(w, h, { tone: look, r, gloss: down ? 0.25 : 0.75, glossH: Math.max(2, Math.round(h * (down ? 0.3 : 0.42))), rim: down ? 0.35 : 0.9, glow: down ? 0.2 : 0.6, inset: false }));
     // [phase8:ui] chunky pixel press: a solid 2 px base under the button; hover lifts the body 1 px, down sinks it
@@ -559,37 +667,55 @@ export function drawAeroButton(ctx, x, y, w, h, o = {}) {
 
 // ---------------------------------------------------------------- bar
 
-// [pixui30] pixel bar: a recessed track with 1 px notched corners and a flat fill (light top row, shade bottom row,
-// a pixel glint row), square ends, tick marks for segments
+// [round35] pixel bar: a recessed CAPSULE track (round pixel ends, inner shadow row, light bottom rim) and a rounded
+// capsule fill (light top row, gloss glint dashes, shade rows) whose leading end is a round pixel cap; segment ticks.
+// o.r: corner radius of the track (default 'pill')
 export function drawAeroBar(ctx, x, y, w, h, k, o = {}) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.max(3, Math.round(h));
   k = Math.max(0, Math.min(1, k || 0));
   const color = o.color || AERO.aqua;
-  ctx.drawImage(aeroCached(`bart30|${w}|${h}|${o.back || ''}`, () => surfaceTex(w, h, {
+  const r = o.r ?? 'pill';
+  ctx.drawImage(aeroCached(`bart35|${w}|${h}|${o.back || ''}|${r}`, () => surfaceTex(w, h, {
     top: o.back ? shade(o.back, -0.25) : '#0e3e64', mid: o.back ? shade(o.back, -0.1) : '#164c76', bot: o.back || '#1c5a86', a: [0.55, 0.5],
-    edge: '#06243e', edgeA: 1, r: h >= 5 ? 1 : 0, gloss: 0, rim: 0.6, glow: 0, inset: true,
+    edge: '#06243e', edgeA: 1, r, gloss: 0, rim: 0.6, glow: 0, inset: true, iris: false,
   })), x, y);
-  const fw = Math.round((w - 2) * k);
-  if (fw > 0) {
-    const fill = aeroCached(`barf30|${w - 2}|${h - 2}|${color}|${o.gloss !== false}`, () => pixelArt(pixelFill(w - 2, h - 2, color, o.gloss !== false)));
-    ctx.drawImage(fill, 0, 0, fw, h - 2, x + 1, y + 1, fw, h - 2);
-    // a dark pixel cap on the leading edge
-    if (fw < w - 2 && fw > 1) { ctx.fillStyle = shade(color, -0.45); ctx.fillRect(x + fw, y + 1, 1, h - 2); }
+  const iw = w - 2, ih = h - 2;
+  const fw = Math.round(iw * k);
+  if (fw > 0 && ih > 0) {
+    const fill = aeroCached(`barf35|${iw}|${ih}|${color}|${o.gloss !== false}|${r}`, () => pixelArt(pixelFill(iw, ih, color, o.gloss !== false, r === 'pill' ? 'pill' : Math.max(1, cornerOf(r, w, h) - 1))));
+    // the fill keeps its rounded LEFT end; the leading end is the fill's own rounded right cap, slid to the edge
+    const cap = Math.min(Math.ceil(ih / 2), Math.floor(fw / 2), iw);
+    if (fw >= iw) ctx.drawImage(fill, x + 1, y + 1);
+    else {
+      if (fw - cap > 0) ctx.drawImage(fill, 0, 0, fw - cap, ih, x + 1, y + 1, fw - cap, ih);
+      if (cap > 0) ctx.drawImage(fill, iw - cap, 0, cap, ih, x + 1 + fw - cap, y + 1, cap, ih);
+    }
   }
   const seg = o.segments | 0;
   if (seg > 1 && seg < w / 3) {
     ctx.fillStyle = 'rgba(6,36,62,0.45)';
-    for (let i = 1; i < seg; i++) ctx.fillRect(x + 1 + Math.round(((w - 2) * i) / seg), y + 1, 1, h - 2);
+    for (let i = 1; i < seg; i++) ctx.fillRect(x + 1 + Math.round(((w - 2) * i) / seg), y + 2, 1, h - 4 > 0 ? h - 4 : 1);
   }
 }
 
-// flat pixel fill for bars / chips: a light top row, the colour, a shade row; a broken glint row when tall enough
-function pixelFill(w, h, color, gloss = true) {
+// flat pixel fill for bars / chips: a light top row, the colour, shade rows, gloss glint dashes; [round35] masked to a
+// rounded capsule (r: 'pill' | radius) with a 1 px darker rim on its lower / right curve so the round ends read
+function pixelFill(w, h, color, gloss = true, r = 'pill') {
   const c = makeCanvas(w, h), g = ctxOf(c);
   g.fillStyle = color; g.fillRect(0, 0, w, h);
   if (h >= 3) { g.fillStyle = mix(color, '#ffffff', 0.45); g.fillRect(0, 0, w, 1); g.fillStyle = shade(color, -0.22); g.fillRect(0, h - 1, w, 1); }
   if (h >= 5) { g.fillStyle = shade(color, -0.1); g.fillRect(0, h - 2, w, 1); }
-  if (gloss && h >= 5) { g.fillStyle = mix(color, '#ffffff', 0.7); for (let xx = 2; xx < w - 2; xx += 9) g.fillRect(xx, 1, Math.min(4, w - 2 - xx), 1); }
+  if (gloss && h >= 5) { g.fillStyle = mix(color, '#ffffff', 0.7); for (let xx = Math.max(2, Math.ceil(h / 2)); xx < w - Math.ceil(h / 2); xx += 9) g.fillRect(xx, 1, Math.min(4, w - Math.ceil(h / 2) - xx), 1); }
+  if (h >= 3) {
+    const ins = roundInsets(w, h, r);
+    g.globalCompositeOperation = 'destination-out';
+    for (let yy = 0; yy < h; yy++) if (ins[yy]) { g.fillRect(0, yy, ins[yy], 1); g.fillRect(w - ins[yy], yy, ins[yy], 1); }
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = shade(color, -0.3);
+    // the right cap's outer pixels (the lower half of the curve) darker: a round end against the dark track
+    for (let yy = Math.floor(h / 2); yy < h; yy++) g.fillRect(w - ins[yy] - 1, yy, 1, 1);
+    g.globalCompositeOperation = 'source-over';
+  }
   return c;
 }
 
@@ -819,21 +945,23 @@ export function drawAeroLabel(ctx, text, x, y, o = {}) {
 
 // ---------------------------------------------------------------- shared panel frame & cards
 
-// [pixui30] a hard pixel drop shadow offset (dx, dy) behind a w x h stepped shape (notch n = 0..3): the shape's own
-// stepped silhouette shifted down-right, minus the shape itself (flat, no blur). o: {n, alpha, color}
+// [round35] a hard pixel drop shadow offset (dx, dy) behind a w x h ROUNDED shape: the shape's own rounded silhouette
+// shifted down-right, minus the shape itself (flat, no blur). o: {r (corner radius px | 'pill'; default 10), n (legacy
+// notch depth 0..3 -> radius), alpha, color}
+const LEGACY_R = [2, 3, 6, 10];
+function shadowR(o, def = 10) { return o.r ?? (o.n != null ? LEGACY_R[Math.max(0, Math.min(3, o.n | 0))] : def); }
 export function pixelShadow(ctx, x, y, w, h, dx = 2, dy = 2, o = {}) {
   w = Math.round(w); h = Math.round(h);
   if (w < 3 || h < 3) return;
-  const n = Math.max(0, Math.min(3, o.n ?? 3));
+  const r = shadowR(o);
   const color = o.color || '#03183a';
-  const c = aeroCached(`pshadow|${w}|${h}|${dx}|${dy}|${n}|${color}`, () => {
-    const N = NOTCHES[n];
+  const c = aeroCached(`pshadow35|${w}|${h}|${dx}|${dy}|${r}|${color}`, () => {
+    const ins = roundInsets(w, h, r);
     const W = w + dx, H = h + dy, cv = makeCanvas(W, H), g = ctxOf(cv);
-    const ins = (yy) => (yy < N.length ? N[yy] : h - 1 - yy < N.length ? N[h - 1 - yy] : 0);
     g.fillStyle = color;
-    for (let yy = 0; yy < h; yy++) { const k = ins(yy); g.fillRect(dx + k, dy + yy, w - k * 2, 1); }
+    for (let yy = 0; yy < h; yy++) { const k = ins[yy]; g.fillRect(dx + k, dy + yy, w - k * 2, 1); }
     g.globalCompositeOperation = 'destination-out';
-    for (let yy = 0; yy < h; yy++) { const k = ins(yy); g.fillRect(k, yy, w - k * 2, 1); }
+    for (let yy = 0; yy < h; yy++) { const k = ins[yy]; g.fillRect(k, yy, w - k * 2, 1); }
     return pixelArt(cv);
   });
   const ga = ctx.globalAlpha;
@@ -1044,26 +1172,29 @@ export function ecoBackdrop(w, h, o = {}) {
 
 
 // ================================================================ [pixui30] PIXEL KIT
-// Reusable pixel-art chrome (all stepped corners, 1 px dark outline + light bevel, flat banded fills, hard shadows).
-// Every helper snaps to integer logical pixels and caches its art; on the 2x UI layer the art is the same pixels
-// scaled up by nearest neighbour, so it matches the pixel fonts. Tones: any AERO_TONES name or a tone object.
+// Reusable pixel-art chrome ([round35] all ROUNDED pixel corners, 1 px dark outline + light rim, banded fills with a
+// glossy lens, hard rounded shadows). Every helper snaps to integer logical pixels and caches its art; on the 2x UI
+// layer the art is the same pixels scaled up by nearest neighbour, so it matches the pixel fonts. Tones: any
+// AERO_TONES name or a tone object. r = a corner RADIUS in logical px (3..12; <= 0 still rounds 2 px) or 'pill'.
 //   pixelPanel(ctx, x, y, w, h, {tone='frost', r=8, shadow=2, inset, gloss, glow, title, streak})   window / card body
 //   pixelButton(ctx, x, y, w, h, {label, icon, tone='aqua', state, font, align, r='pill'})   = drawAeroButton
-//   pixelBar(ctx, x, y, w, h, k, {color, back, segments})                                       = drawAeroBar
+//   pixelBar(ctx, x, y, w, h, k, {color, back, segments, r='pill'})   capsule track + rounded fill = drawAeroBar
 //   pixelBadge(ctx, right, top, value, t)                                                       = drawAeroBadge
-//   pixelChip(ctx, x, y, w, h, {tone='glass', r='pill', inset}) -> {x, y, w, h}  small stepped pill / chip / plaque
-//   pixelRectPath(ctx, x, y, w, h, r)    a STEPPED path (for fill / clip / stroke) replacing roundRect paths: r is a
-//                                        radius (px or 'pill') mapped by notchOf; pass x + 0.5 / w - 1 for 1 px strokes
-//   pixelRect(ctx, x, y, w, h, r, fill, {outline, hi, lo})   filled stepped rect, optional 1 px outline + bevel
-//   pixelHalo(ctx, x, y, w, h, n, color, alpha)    a 1 px pixel ring just outside a stepped rect (hover / focus)
-//   pixelShadow(ctx, x, y, w, h, dx, dy, {n, alpha, color})   hard drop shadow of a stepped rect
+//   pixelChip(ctx, x, y, w, h, {tone='glass', r='pill', inset}) -> {x, y, w, h}  small rounded pill / chip / plaque
+//   pixelRectPath(ctx, x, y, w, h, r)    a ROUNDED pixel path (staircase of whole-pixel rows; for fill / clip / stroke)
+//   pixelRect(ctx, x, y, w, h, r, fill, {outline, hi, lo})   filled rounded rect (cached), 1 px outline + rims
+//   pixelRoundFill(ctx, x, y, w, h, r='pill', color, shape)  UNCACHED rounded fill (dynamic widths / colours)
+//   pixelHalo(ctx, x, y, w, h, r, color, alpha, t=1)  a t px ring hugging the outside of a rounded rect
+//   pixelDashRing(ctx, x, y, w, h, r, color)          a dashed 1 px rounded outline (chalk frames)
+//   pixelShadow(ctx, x, y, w, h, dx, dy, {r, alpha, color})   hard drop shadow of a rounded rect ({n} = legacy)
 //   pixelGradient(ctx, x0, y0, x1, y1, stops, bands=4) -> CanvasGradient   a BANDED linear gradient (hard stops)
-//   notchOf(r, w, h) -> 0..3, NOTCHES, pixelArt(canvas) -> canvas with a nearest `.hi` twin
+//   cornerOf(r, w, h) -> radius px (notchOf = legacy alias), cornerInsets(R), roundInsets(w, h, r, shape) -> Int16Array
+//   pixelArt(canvas) -> canvas with a nearest `.hi` twin
 export function pixelPanel(ctx, x, y, w, h, o = {}) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   if (w < 4 || h < 4) return;
   const r = o.r ?? 8;
-  if (o.shadow !== 0 && o.shadow !== false) pixelShadow(ctx, x, y, w, h, o.shadow ?? 2, o.shadow ?? 2, { n: notchOf(r, w, h) });
+  if (o.shadow !== 0 && o.shadow !== false) pixelShadow(ctx, x, y, w, h, o.shadow ?? 2, o.shadow ?? 2, { r });
   drawAeroSurface(ctx, x, y, w, h, { tone: o.tone || 'frost', r, gloss: o.gloss ?? 0.35, glossH: o.glossH ?? Math.min(16, Math.round(h * 0.3)), rim: o.rim ?? 0.9, glow: o.glow ?? 0.3, inset: o.inset, streak: o.streak, a: o.a, edge: o.edge, depth: o.depth });
   if (o.title) {
     const T = toneOf(typeof o.tone === 'string' ? o.tone : 'frost');
@@ -1078,46 +1209,107 @@ export function pixelChip(ctx, x, y, w, h, o = {}) {
   if (w >= 3 && h >= 3) drawAeroSurface(ctx, x, y, w, h, { tone: o.tone || 'glass', r: o.r ?? 'pill', gloss: o.gloss ?? 0.5, glossH: Math.round(h * 0.42), rim: 0.85, glow: 0.4, inset: o.inset, a: o.a, edge: o.edge });
   return { x, y, w, h };
 }
+// [round35] a ROUNDED pixel path: the rows of a rounded rect (cornerInsets) traced as a staircase polygon, so fills and
+// clips land on whole pixels; works at half-pixel offsets too (x + 0.5 / w - 1 for crisp 1 px strokes)
 export function pixelRectPath(ctx, x, y, w, h, r) {
-  const n = notchOf(r, Math.round(w) + 1, Math.round(h) + 1);
+  const W = Math.round(w), H = Math.round(h);
   ctx.beginPath();
-  if (!n) { ctx.rect(x, y, w, h); return; }
-  const N = NOTCHES[n], P = [[x + N[0], y], [x + w - N[0], y]];
-  for (let i = 0; i < n; i++) P.push([x + w - N[i], y + i + 1], [x + w - (i + 1 < n ? N[i + 1] : 0), y + i + 1]);
-  P.push([x + w, y + h - n]);
-  for (let i = n - 1; i >= 0; i--) P.push([x + w - N[i], y + h - i - 1], [x + w - N[i], y + h - i]);
-  P.push([x + N[0], y + h]);
-  for (let i = 0; i < n; i++) P.push([x + N[i], y + h - i - 1], [x + (i + 1 < n ? N[i + 1] : 0), y + h - i - 1]);
-  P.push([x, y + n]);
-  for (let i = n - 1; i >= 0; i--) P.push([x + N[i], y + i + 1], [x + N[i], y + i]);
-  ctx.moveTo(P[0][0], P[0][1]);
-  for (let i = 1; i < P.length; i++) ctx.lineTo(P[i][0], P[i][1]);
+  if (W < 2 || H < 2) { ctx.rect(x, y, w, h); return; }
+  const rows = roundInsets(W, H, r);
+  // the right side going down, then the left side going up
+  ctx.moveTo(x + rows[0], y);
+  for (let i = 0; i < H; i++) { const e = x + w - rows[i]; ctx.lineTo(e, y + i); ctx.lineTo(e, y + i + 1); }
+  for (let i = H - 1; i >= 0; i--) { const e = x + rows[i]; ctx.lineTo(e, y + i + 1); ctx.lineTo(e, y + i); }
   ctx.closePath();
 }
+// filled rounded pixel rect: optional 1 px outline ring, a 1 px light rim top-left (hi) and shade bottom-right (lo)
 export function pixelRect(ctx, x, y, w, h, r, fill, o = {}) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   if (w < 1 || h < 1) return;
-  const n = notchOf(r, w, h), N = NOTCHES[n];
-  const ins = (yy) => (yy < 0 || yy >= h ? 0 : yy < N.length ? N[yy] : h - 1 - yy < N.length ? N[h - 1 - yy] : 0);
-  const rows = (col, b) => {
-    ctx.fillStyle = col;
-    for (let yy = b; yy < h - b; yy++) { const k = (b ? Math.max(ins(yy - 1), ins(yy), ins(yy + 1)) : ins(yy)) + b; if (w - k * 2 > 0) ctx.fillRect(x + k, y + yy, w - k * 2, 1); }
-  };
   const b = o.outline ? 1 : 0;
-  if (o.outline) rows(o.outline, 0);
-  if (fill) rows(fill, b);
-  const kAt = (yy) => (b ? Math.max(ins(yy - 1), ins(yy), ins(yy + 1)) : ins(yy)) + b;
-  const side0 = n + b, sideH = h - (n + b) * 2;
-  if (o.hi && h > 2 + b * 2) { ctx.fillStyle = o.hi; const k = kAt(b); ctx.fillRect(x + k, y + b, w - k * 2, 1); if (sideH > 0) ctx.fillRect(x + b, y + side0, 1, sideH); }
-  if (o.lo && h > 2 + b * 2) { ctx.fillStyle = o.lo; const k = kAt(h - 1 - b); ctx.fillRect(x + k, y + h - 1 - b, w - k * 2, 1); if (sideH > 0) ctx.fillRect(x + w - 1 - b, y + side0, 1, sideH); }
+  const key = `prect35|${w}|${h}|${r}|${fill || ''}|${o.outline || ''}|${o.hi || ''}|${o.lo || ''}`;
+  ctx.drawImage(aeroCached(key, () => {
+    const ins = roundInsets(w, h, r);
+    const cv = makeCanvas(w, h), g = ctxOf(cv);
+    const M = new Uint8Array(w * h);
+    for (let yy = 0; yy < h; yy++) for (let xx = ins[yy]; xx < w - ins[yy]; xx++) M[yy * w + xx] = 1;
+    const at = (xx, yy) => xx >= 0 && yy >= 0 && xx < w && yy < h && M[yy * w + xx] === 1;
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      if (!at(xx, yy)) continue;
+      const edge = !at(xx - 1, yy) || !at(xx + 1, yy) || !at(xx, yy - 1) || !at(xx, yy + 1);
+      let col = fill;
+      if (b && edge) col = o.outline;
+      else if (o.hi || o.lo) {
+        const up = !at(xx, yy - 1 - b), lf = !at(xx - 1 - b, yy), dn = !at(xx, yy + 1 + b), rt = !at(xx + 1 + b, yy);
+        if (o.hi && (up || (lf && !dn))) col = o.hi;
+        else if (o.lo && (dn || rt)) col = o.lo;
+      }
+      if (!col) continue;
+      g.fillStyle = col; g.fillRect(xx, yy, 1, 1);
+    }
+    return pixelArt(cv);
+  }), x, y);
 }
-export function pixelHalo(ctx, x, y, w, h, n = 2, color = '#ffffff', alpha = 0.6) {
+// [round35] an UNCACHED rounded fill (one fillRect per row, insets memoised): for dynamic widths (bar fills, tags whose
+// colour animates). pixelRoundFill(ctx, x, y, w, h, r = 'pill', color?, shape = 'rect' | 'tab' | 'bottom') (colour =
+// the current fillStyle when omitted)
+export function pixelRoundFill(ctx, x, y, w, h, r = 'pill', color, shape = 'rect') {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  if (w < 1 || h < 1) return;
+  if (color) ctx.fillStyle = color;
+  const ins = roundInsets(w, h, r, shape);
+  let y0 = 0;
+  // merge equal-inset rows into one rect
+  for (let yy = 1; yy <= h; yy++) {
+    if (yy < h && ins[yy] === ins[y0]) continue;
+    const k = ins[y0];
+    if (w - k * 2 > 0) ctx.fillRect(x + k, y + y0, w - k * 2, yy - y0);
+    y0 = yy;
+  }
+}
+// [round35] a DASHED 1 px rounded outline (chalk frames): the rounded rect's own outline pixels, 2 on / 1 off
+export function pixelDashRing(ctx, x, y, w, h, r, color) {
+  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  if (w < 3 || h < 3) return;
+  ctx.drawImage(aeroCached(`dash35|${w}|${h}|${r}|${color}`, () => {
+    const ins = roundInsets(w, h, r), cv = makeCanvas(w, h), g = ctxOf(cv);
+    const inS = (xx, yy) => yy >= 0 && yy < h && xx >= ins[yy] && xx < w - ins[yy];
+    g.fillStyle = color;
+    for (let yy = 0; yy < h; yy++) for (let xx = ins[yy]; xx < w - ins[yy]; xx++) {
+      if (inS(xx - 1, yy) && inS(xx + 1, yy) && inS(xx, yy - 1) && inS(xx, yy + 1)) continue;
+      const corner = (yy < h / 2 ? yy : h - 1 - yy) < cornerOf(r, w, h) && (xx < w / 2 ? xx : w - 1 - xx) < cornerOf(r, w, h);
+      if (corner || (xx + yy) % 3 !== 2) g.fillRect(xx, yy, 1, 1);
+    }
+    return pixelArt(cv);
+  }), x, y);
+}
+// [round35] a pixel ring (thickness t px, default 1) just outside a rounded rect (hover / focus / selection), grown out
+// of the rect's own rounded mask so it hugs the curve; r = the rect's corner radius (px | 'pill'). Cached per size.
+function haloTex(w, h, r, color, t = 1) {
+  return aeroCached(`halo35|${w}|${h}|${r}|${color}|${t}`, () => {
+    const ins = roundInsets(w, h, r);
+    const W = w + 2 * t, H = h + 2 * t, cv = makeCanvas(W, H), g = ctxOf(cv);
+    const D = new Uint8Array(W * H); // 1 = the shape, then rings 2..t+1 by 4-neighbour growth
+    for (let yy = 0; yy < h; yy++) for (let xx = ins[yy]; xx < w - ins[yy]; xx++) D[(yy + t) * W + xx + t] = 1;
+    g.fillStyle = color;
+    for (let pass = 2; pass <= t + 1; pass++) {
+      for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
+        const i = yy * W + xx;
+        if (D[i]) continue;
+        const nb = (q) => q > 0 && q < pass;
+        if ((xx > 0 && nb(D[i - 1])) || (xx < W - 1 && nb(D[i + 1])) || (yy > 0 && nb(D[i - W])) || (yy < H - 1 && nb(D[i + W]))) { D[i] = pass; g.fillRect(xx, yy, 1, 1); }
+      }
+    }
+    return pixelArt(cv);
+  });
+}
+export function pixelHalo(ctx, x, y, w, h, r = 6, color = '#ffffff', alpha = 0.6, t = 1) {
+  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  if (w < 2 || h < 2) return;
+  t = Math.max(1, Math.round(t));
   const ga = ctx.globalAlpha;
   ctx.globalAlpha = ga * alpha;
-  ctx.fillStyle = color;
-  ctx.fillRect(x + n, y - 1, w - n * 2, 1); ctx.fillRect(x + n, y + h, w - n * 2, 1);
-  ctx.fillRect(x - 1, y + n, 1, h - n * 2); ctx.fillRect(x + w, y + n, 1, h - n * 2);
+  ctx.drawImage(haloTex(w, h, r, color, t), x - t, y - t);
   ctx.globalAlpha = ga;
 }
 function parseCol(c) {

@@ -11,7 +11,7 @@ import { rgba } from '../core/color.js';
 import { drawText, measureText, wrapText } from '../gfx/font.js';
 import { drawButton, drawSlider, drawToggle, drawTooltip, drawTab, TOGGLE_W, TOGGLE_H } from './panels.js';
 import { getUiIcon } from '../gfx/uiicons.js';
-import { AERO, CURRENCY, fmtAero, aeroSurface, aeroCached, drawAeroCoin, drawSparkle, drawAeroGlow, drawAeroLeaf, uiK, uiFont, capH, setUiScale, uiScaleMode, pixelBubble } from './aero.js';
+import { AERO, CURRENCY, fmtAero, aeroSurface, aeroCached, drawAeroCoin, drawSparkle, drawAeroGlow, drawAeroLeaf, uiK, uiFont, capH, setUiScale, uiScaleMode, pixelBubble, pixelShadow } from './aero.js';
 import { iconFrame } from '../gfx/bigicons.js';
 import { drawIcon3D } from '../gfx/icons3d.js'; // [phase9:ui]
 import { drawPop3D, text3dCanvas, POP_PALETTE } from './pop3d.js'; // [phase9:ui]
@@ -357,8 +357,7 @@ export class UI {
     const ccx = r.x + Math.round(h * 0.52), ccy = r.y + Math.round(h / 2);
     if (this.coinBump > 0.05) drawAeroGlow(ctx, ccx, ccy, Math.round(18 * k), '#9ff6ff', this.coinBump * 0.8);
     if (this.pillHov > 0.05) drawAeroGlow(ctx, r.x + w / 2, r.y + h / 2, Math.round(w * 0.55), '#ffffff', 0.35 * this.pillHov);
-    ctx.fillStyle = 'rgba(3,38,74,0.16)';
-    ctx.fillRect(r.x + 8, r.y + h, w - 16, Math.round(2 * k));
+    pixelShadow(ctx, r.x, r.y, w, h, 0, Math.round(2 * k), { r: 'pill', alpha: 0.16, color: '#03264a' }); // [round35]
     ctx.drawImage(aeroCached(`hudpill|${w}|${h}|${hov}`, () => aeroSurface(w, h, { tone: hov ? { top: '#ffffff', mid: '#f4fcff', bot: '#cdeefc', edge: '#2a86c4', a: [0.97, 0.95], glow: '#ffffff' } : { top: '#ffffff', mid: '#eef9ff', bot: '#bfe6f8', edge: '#4a9ed0', a: [0.96, 0.95], glow: '#ffffff' }, r: 'pill', gloss: 0.8, glossH: Math.round(h * 0.45), curve: 2, rim: 0.9, glow: 0.6, glowColor: '#ffffff', sparkle: 1 })), r.x, r.y);
     drawAeroLeaf(ctx, r.x + Math.round(4 * k), r.y + Math.round(h * 0.78), Math.round(14 * k), Math.round(8 * k), 150, { tone: 'deep', flip: true });
     drawAeroLeaf(ctx, r.x + Math.round(5 * k), r.y + Math.round(h * 0.74), Math.round(16 * k), Math.round(9 * k), -160, { tone: 'lime' });
@@ -457,7 +456,7 @@ export class UI {
       {
         const pw = Math.round(w + 26), ph = Math.round(h + 12), pk = Math.min(1, ease.outBack ? ease.outBack(Math.min(1, t.t * 3)) : Math.min(1, t.t * 3));
         const ptone = pal === 'coral' ? { top: '#8a3a52', mid: '#5a1a30', bot: '#3a0a1c', edge: '#1e0410', text: '#ffffff', shadow: '#1e0410', glow: '#ff8aa8' } : 'deep';
-        const plate = aeroCached(`toastplate|${pw}|${ph}|${pal === 'coral' ? 'c' : 'd'}`, () => aeroSurface(pw, ph, { tone: ptone, a: [0.9, 0.94], r: 8, gloss: 0.35, glossH: Math.round(ph * 0.4), rim: 0.9, glow: 0.4, depth: 2, bubbles: pw > 120 ? 2 : 0, seed: pw }));
+        const plate = aeroCached(`toastplate|${pw}|${ph}|${pal === 'coral' ? 'c' : 'd'}`, () => aeroSurface(pw, ph, { tone: ptone, a: [0.9, 0.94], r: 10, gloss: 0.35, glossH: Math.round(ph * 0.4), rim: 0.9, glow: 0.4, depth: 2, bubbles: pw > 120 ? 2 : 0, seed: pw }));
         ctx.drawImage(plate, Math.round(x - 13), Math.round(cy - ph / 2 + (1 - Math.min(1, pk)) * 4)); // [pixui30] no squash
       }
       // [bubble34] the icon sits in a round translucent pixel soap bubble

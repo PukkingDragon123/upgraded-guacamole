@@ -23,7 +23,7 @@ import { MUTATIONS, valueMultiplier } from '../fish/traits.js';
 import * as FISHICON from '../fish/fishicon.js';
 import { MeshBuilder } from '../gfx/lowpoly.js';
 import { ICON_MODELS } from '../gfx/iconmeshes.js';
-import { AERO, fmtAero, drawAeroSurface, drawAeroButton, drawAeroBar, drawAeroCoin, drawSparkle, uiK, drawAeroGlow, drawAeroBubble, drawLeafSprig, drawTitle, titleSize, toneFrom, drawPixelBrackets } from './aero.js';
+import { AERO, fmtAero, drawAeroSurface, drawAeroButton, drawAeroBar, drawAeroCoin, drawSparkle, uiK, drawAeroGlow, drawAeroBubble, drawLeafSprig, drawTitle, titleSize, toneFrom, drawPixelBrackets, pixelShadow, pixelRoundFill } from './aero.js'; // [round35]
 import { mix, shade, hexToRgb } from '../core/color.js'; // [phase9:ui]
 import { bayer, hash2 } from '../core/math.js';
 import { PixelBuffer } from '../gfx/pixel.js';
@@ -334,7 +334,7 @@ export class FishManagerPanel {
       g.input.keysPressed?.clear?.();
     }
     // the panel: frosted glass with a tank-blue lower half, leaves at the corners
-    ctx.fillStyle = 'rgba(2,26,56,0.3)'; ctx.fillRect(R.x + 4, R.y + 6, R.w, R.h);
+    pixelShadow(ctx, R.x, R.y, R.w, R.h, 4, 6, { r: 12, alpha: 0.3, color: '#021a38' }); // [round35]
     drawAeroSurface(ctx, R.x, R.y, R.w, R.h, { top: '#f4fdff', mid: '#cdeefc', bot: '#8fd0f0', a: [0.98, 0.98], edge: '#0b4f8f', r: 12, gloss: 0.45, glossH: 24, curve: 3, rim: 0.95, glow: 0.6, streak: true, bubbles: 4 });
     drawLeafSprig(ctx, R.x + R.w - 4, R.y + R.h - 6, 'br', 0.9);
     // ---- header
@@ -513,7 +513,7 @@ export class FishManagerPanel {
     const lift = Math.round((A.hov * 2 + Math.sin(A.pop * Math.PI) * 3) * 2) / 2;
     const x = r.x, y = r.y - lift, w = r.w, h = r.h;
     // shadow, glow and the rarity frame (shiny for rare and up)
-    ctx.fillStyle = 'rgba(4,40,80,0.18)'; ctx.fillRect(x + 4, r.y + h, w - 8, 2 + A.hov);
+    pixelRoundFill(ctx, x + 4, r.y + h - 1, w - 8, 3 + Math.round(A.hov), 'pill', 'rgba(4,40,80,0.18)'); // [round35]
     if (A.hov > 0.05 || sel) drawAeroGlow(ctx, x + w / 2, y + h / 2, w * 0.62, partnerOk ? '#ff9ed2' : rar.color, 0.22 * Math.max(A.hov, A.sel));
     const tone = { top: mix(rar.color, '#ffffff', 0.72), mid: mix(rar.color, '#ffffff', 0.35), bot: rar.color, edge: sel ? '#ffffff' : rar.dark, a: [1, 1], glow: '#ffffff' };
     drawAeroSurface(ctx, x, y, w, h, { tone, r: 8, gloss: 0.55, glossH: 12, curve: 2, rim: 0.9, glow: 0.5, streak: RARITY_ORDER.indexOf(sp.rarity) >= 2 });
@@ -670,9 +670,9 @@ export class FishManagerPanel {
 
   drawConfirm(ctx, ui, R) {
     const c = this.confirm;
-    ctx.fillStyle = 'rgba(4,48,78,0.4)'; ctx.fillRect(R.x, R.y, R.w, R.h);
+    pixelRoundFill(ctx, R.x, R.y, R.w, R.h, 12, 'rgba(4,48,78,0.4)'); // [round35]
     const w = 300, h = 104, x = Math.round(R.x + R.w / 2 - w / 2), y = Math.round(R.y + R.h / 2 - h / 2);
-    ctx.fillStyle = 'rgba(2,26,56,0.35)'; ctx.fillRect(x + 4, y + 5, w, h);
+    pixelShadow(ctx, x, y, w, h, 4, 5, { r: 12, alpha: 0.35, color: '#021a38' }); // [round35]
     drawAeroSurface(ctx, x, y, w, h, { tone: 'frost', r: 12, gloss: 0.5, glossH: 22, rim: 0.9, glow: 0.6, streak: true, sparkle: 2 });
     const n = c.recs.length;
     const nm = n === 1 ? (c.recs[0].name || SPECIES_BY_ID[c.recs[0].species]?.name) : `${n} fish`;

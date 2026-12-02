@@ -4,7 +4,7 @@ import { clamp, TAU, hash1 } from '../core/math.js';
 import { rgba, mix, shade, RARITY } from '../core/color.js';
 import { drawText, measureText, wrapText, lineHeight } from '../gfx/font.js';
 import { getUiIcon } from '../gfx/uiicons.js';
-import { drawAeroGlow, drawAeroBubble, drawSparkle, drawAeroLabel, drawAeroBadge, drawAeroSurface, pixelHalo, pixelRect } from './aero.js';
+import { drawAeroGlow, drawAeroBubble, drawSparkle, drawAeroLabel, drawAeroBadge, drawAeroSurface, pixelHalo, pixelRect, pixelRoundFill } from './aero.js'; // [round35]
 import { RODS, ROD_BY_ID, ROD_STAT_KEYS, ensureRods, equipRod, rodStatsOf } from '../game/rods.js';
 import { lineLabel } from '../fishing/line.js'; // [crate26] line length
 import { BOAT_ORDER, BOAT_NAMES, BRANCHES, EFFECT_INFO, fmtEffect, unlocked, nodeFor, labStatus } from '../game/lab.js';
@@ -22,8 +22,9 @@ function tile(ctx, ui, x, y, w, h, o = {}) {
   if (o.glow) drawAeroGlow(ctx, x + w / 2, y + h / 2, Math.max(w, h) * 0.75, o.glow, 0.55);
   // [pixui30] pixel tile: stepped corners, dark outline, light bevel; selection / hover = 1 px pixel rings
   drawAeroSurface(ctx, x, y, w, h, { top: '#ffffff', mid: '#f4fbff', bot: o.bottom || '#d9f2fc', a: [0.98, 0.96], edge: o.sel ? '#0a5a9a' : o.edge || '#4a8eb8', r: 8, gloss: 0.35, glossH: Math.min(14, Math.round(h * 0.25)), rim: 1, glow: 0.25 });
-  if (o.sel) { pixelHalo(ctx, x, y, w, h, 2, '#ffffff', 1); pixelHalo(ctx, x - 1, y - 1, w + 2, h + 2, 3, '#35c8ff', 1); }
-  else if (hov) pixelHalo(ctx, x, y, w, h, 2, '#35c8ff', 0.8);
+  // [round35] rounded rings hugging the 8 px corners
+  if (o.sel) { pixelHalo(ctx, x, y, w, h, 8, '#ffffff', 1); pixelHalo(ctx, x - 1, y - 1, w + 2, h + 2, 9, '#35c8ff', 1); }
+  else if (hov) pixelHalo(ctx, x, y, w, h, 8, '#35c8ff', 0.8);
   ctx.restore();
   return hov;
 }
@@ -91,7 +92,7 @@ export function drawRodsView(ctx, ui, panel, view) {
       ctx.drawImage(ic, Math.round(x + TW / 2 - ic.width / 2), Math.round(y + TH * (two ? 0.37 : 0.42) - ic.height / 2 + bob));
       ctx.globalAlpha = 1;
     }
-    ctx.fillStyle = rarityCol(rod.rarity); ctx.fillRect(x + 8, y + TH - 5, TW - 16, 3);
+    pixelRoundFill(ctx, x + 8, y + TH - 5, TW - 16, 3, 'pill', rarityCol(rod.rarity)); // [round35]
     tileName(ctx, rod.name, x + TW / 2, y + TH - 15, TW - 8, owned ? INK : '#7a90a4');
     if (eq) { const ck = getUiIcon('check'); pixelRect(ctx, x + TW - 14, y + 2, 12, 12, 3, '#4cc83a', { outline: '#1a5e12', hi: '#9cf060' }); if (ck) ctx.drawImage(ck, x + TW - 8 - Math.floor(ck.width / 2), y + 8 - Math.floor(ck.height / 2)); }
     else if (!owned) { const lk = getUiIcon('lock'); if (lk) ctx.drawImage(lk, x + TW - 14, y + 4); }

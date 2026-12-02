@@ -1,11 +1,11 @@
-// [fishui30] Square pixel-art kit for the fishing HUD (meter, catch tube, SHOCK button, banners, bite sign, depth
-// gauge). Everything is square: stepped corners, 1 px ink outlines, banded (never gradient) shading, lit top-left and
-// shaded bottom-right bevels. No arcs, no circles, no soft round glows: highlights are stepped square halos.
+// [fishui30] Pixel-art kit for the fishing HUD (meter, catch tube, SHOCK button, banners, bite sign, depth gauge):
+// 1 px ink outlines, banded (never gradient) shading, lit top-left and shaded bottom-right rims. [round35] frames and
+// halos have ROUNDED pixel corners now (quarter pixel circles in HUD units), never stepped notches.
 //
-//   pxFrame(ctx, x, y, w, h, o)        a stepped-corner panel drawn with a handful of fillRects (cheap, no cache).
-//                                      o: {u (pixel unit), step (corner steps 1..3), ink, rim [light, mid, dark],
+//   pxFrame(ctx, x, y, w, h, o)        a rounded-corner panel drawn with a handful of fillRects (cheap, no cache).
+//                                      o: {u (pixel unit), step (corner radius 1..3 -> 2/4/6 units), ink, rim [light, mid, dark],
 //                                      fill [top, mid, bottom] bands, bevel (0 = none), alpha}
-//   pxHalo(ctx, cx, cy, w, h, col, a)  a stepped square halo (3 nested rects, fading) instead of a round glow
+//   pxHalo(ctx, cx, cy, w, h, col, a)  a rounded halo (3 nested rounded rects, fading)
 //   pxDiamond(ctx, cx, cy, r, col, o)  a pixel diamond badge (rarity pips, charge pips)
 //   pxCaret(ctx, x, y, s, dir, col)    a small stepped triangle pointer (dir 'down' | 'up' | 'left' | 'right')
 //   pxStripes(ctx, x, y, w, h, a, b, s, t)   hazard stripes (diagonal steps), scrolling with t
@@ -13,6 +13,7 @@
 //   unitOf(S)                           the HUD pixel unit for a screen scale S
 
 import { rgba } from '../core/color.js';
+import { cornerInsets, pixelRoundFill } from '../ui/aero.js'; // [round35] rounded pixel corners
 
 export const PAL = {
   ink: '#08203a',
@@ -32,59 +33,83 @@ export const PAL = {
 
 export const unitOf = (S) => Math.max(1, Math.round(S));
 
-// A stepped-corner panel. Corner steps cut 1 unit per row (step 2 -> a 2-row staircase). Fill is three flat bands.
+// [round35] A ROUNDED pixel panel (was stepped): every corner is a quarter pixel circle in HUD units (step 1 -> radius
+// 2 units, 2 -> 4, 3 -> 6), a 1-unit ink outline, three flat bands clipped to the rounded inside, a light rim tracing
+// the top / left curve and a shade rim on the bottom / right. Still a handful of fillRects per call (no cache).
+const STEP_R = [0, 2, 4, 6];
+function rowRuns(h, u, R, fn) {
+  // fn(yy, insetPx) per pixel row of a rounded rect of radius R units (unit-grid insets)
+  const CI = cornerInsets(R);
+  for (let yy = 0; yy < h; yy++) {
+    const jt = Math.floor(yy / u), jb = Math.floor((h - 1 - yy) / u);
+    const k = jt < R ? CI[jt] : jb < R ? CI[jb] : 0;
+    fn(yy, k * u);
+  }
+}
 export function pxFrame(ctx, x, y, w, h, o = {}) {
-  const u = o.u ?? 1, st = Math.max(1, o.step ?? 2), c = u * st;
+  const u = o.u ?? 1, st = Math.max(1, Math.min(3, o.step ?? 2));
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  if (w < 2 * u || h < 2 * u) return;
+  const R = Math.max(1, Math.min(STEP_R[st], Math.floor(w / u / 2), Math.floor(h / u / 2)));
   const a0 = ctx.globalAlpha;
   if (o.alpha !== undefined) ctx.globalAlpha = a0 * o.alpha;
-  // ink silhouette: a staircase at each corner
+  // ink silhouette (rows with the same inset merged into one rect)
   ctx.fillStyle = o.ink || PAL.ink;
-  for (let i = 0; i <= st; i++) ctx.fillRect(x + (st - i) * u, y + i * u, w - 2 * (st - i) * u, h - 2 * i * u);
-  // inside (inset one unit): three flat bands, then the inner corner staircase is re-inked
-  const ix = x + u, iy = y + u, iw = w - 2 * u, ih = h - 2 * u, ic = st - 1;
-  const fill = o.fill || PAL.navy;
-  const bt = Math.max(u, Math.round(ih * (o.topK ?? 0.34))), bb = Math.max(u, Math.round(ih * (o.botK ?? 0.28)));
-  ctx.fillStyle = fill[0]; ctx.fillRect(ix, iy, iw, bt);
-  ctx.fillStyle = fill[1]; ctx.fillRect(ix, iy + bt, iw, ih - bt - bb);
-  ctx.fillStyle = fill[2]; ctx.fillRect(ix, iy + ih - bb, iw, bb);
-  if (o.bevel !== 0) {
-    const rim = o.rim || PAL.rim;
-    ctx.fillStyle = rim[0];
-    ctx.fillRect(ix, iy, iw, u); ctx.fillRect(ix, iy, u, ih);
-    ctx.fillStyle = rim[2];
-    ctx.fillRect(ix, iy + ih - u, iw, u); ctx.fillRect(ix + iw - u, iy + u, u, ih - u);
+  const outer = [];
+  rowRuns(h, u, R, (yy, k) => { outer[yy] = k; });
+  for (let y0 = 0, yy = 1; yy <= h; yy++) {
+    if (yy < h && outer[yy] === outer[y0]) continue;
+    const k = outer[y0];
+    if (w - 2 * k > 0) ctx.fillRect(x + k, y + y0, w - 2 * k, yy - y0);
+    y0 = yy;
   }
-  if (ic > 0) {
-    ctx.fillStyle = o.ink || PAL.ink;
-    for (let r = 0; r < ic; r++) {
-      const k = (ic - r) * u;
-      ctx.fillRect(ix, iy + r * u, k, u); ctx.fillRect(ix + iw - k, iy + r * u, k, u);
-      ctx.fillRect(ix, iy + ih - (r + 1) * u, k, u); ctx.fillRect(ix + iw - k, iy + ih - (r + 1) * u, k, u);
-    }
-    if (o.bevel !== 0) { // the staircase edge catches the light (top-left) / falls into shade (bottom-right)
-      const rim = o.rim || PAL.rim;
-      for (let r = 0; r < ic; r++) {
-        const k = (ic - r) * u;
-        ctx.fillStyle = rim[0]; ctx.fillRect(ix + k, iy + r * u, u, u); ctx.fillRect(ix + k - u, iy + (r + 1) * u, u, u);
-        ctx.fillStyle = rim[2]; ctx.fillRect(ix + iw - k - u, iy + ih - (r + 1) * u, u, u); ctx.fillRect(ix + iw - k, iy + ih - (r + 2) * u, u, u);
+  // inside (inset one unit): three flat bands on the rounded inside, then the rims
+  const ix = x + u, iy = y + u, iw = w - 2 * u, ih = h - 2 * u, Ri = Math.max(1, R - 1);
+  const fill = o.fill || PAL.navy, rim = o.rim || PAL.rim, bev = o.bevel !== 0;
+  const bt = Math.max(u, Math.round(ih * (o.topK ?? 0.34))), bb = Math.max(u, Math.round(ih * (o.botK ?? 0.28)));
+  const ins = [];
+  rowRuns(ih, u, Ri, (yy, k) => { ins[yy] = k; });
+  // per row: [inset, band, rim run, edge row]; identical consecutive rows are drawn as one rect
+  const desc = (yy) => {
+    const k = ins[yy], top = yy < ih / 2;
+    const prev = top ? (yy >= u ? ins[yy - u] : iw) : (yy + u < ih ? ins[yy + u] : iw);
+    const run = Math.max(u, Math.min((iw - 2 * k) >> 1, prev - k));
+    const band = yy < bt ? 0 : yy >= ih - bb ? 2 : 1;
+    const edge = yy < u ? 1 : yy >= ih - u ? 2 : 0;
+    return [k, band, run, edge, top ? 1 : 0];
+  };
+  const same = (p, q) => p[0] === q[0] && p[1] === q[1] && p[2] === q[2] && p[3] === q[3] && p[4] === q[4];
+  let y0 = 0, d0 = ih > 0 ? desc(0) : null;
+  for (let yy = 1; yy <= ih; yy++) {
+    const d = yy < ih ? desc(yy) : null;
+    if (d && same(d, d0)) continue;
+    const [k, band, run, edge, top] = d0, rh = yy - y0, rw = iw - 2 * k;
+    if (rw > 0) {
+      ctx.fillStyle = fill[band]; ctx.fillRect(ix + k, iy + y0, rw, rh);
+      if (bev) {
+        if (top) {
+          ctx.fillStyle = rim[0]; ctx.fillRect(ix + k, iy + y0, edge === 1 ? rw : run, rh);
+          ctx.fillStyle = rim[2]; ctx.fillRect(ix + iw - k - u, iy + y0, u, rh);
+        } else {
+          ctx.fillStyle = rim[0]; ctx.fillRect(ix + k, iy + y0, u, rh);
+          ctx.fillStyle = rim[2];
+          if (edge === 2) ctx.fillRect(ix + k + u, iy + y0, rw - u, rh); else ctx.fillRect(ix + iw - k - run, iy + y0, run, rh);
+        }
       }
     }
+    y0 = yy; d0 = d;
   }
   ctx.globalAlpha = a0;
 }
 
-// A stepped square halo: three nested rectangles with cut corners, fading out. Replaces round glow sprites.
+// [round35] a rounded halo: three nested rounded rects fading out (replaces the stepped square halo)
 export function pxHalo(ctx, cx, cy, w, h, col, a = 0.5, u = 1) {
   if (a <= 0.01) return;
   const a0 = ctx.globalAlpha;
-  ctx.fillStyle = col;
   for (let i = 3; i >= 1; i--) {
     const pw = Math.round(w / 2 + i * 3 * u), ph = Math.round(h / 2 + i * 3 * u), x = Math.round(cx - pw), y = Math.round(cy - ph);
     ctx.globalAlpha = a0 * a * (0.16 + (3 - i) * 0.1);
-    ctx.fillRect(x + u * 2, y, pw * 2 - u * 4, ph * 2);
-    ctx.fillRect(x, y + u * 2, pw * 2, ph * 2 - u * 4);
-    ctx.fillRect(x + u, y + u, pw * 2 - u * 2, ph * 2 - u * 2);
+    pixelRoundFill(ctx, x, y, pw * 2, ph * 2, Math.min(12, i * 3 * u + 3), col);
   }
   ctx.globalAlpha = a0;
 }

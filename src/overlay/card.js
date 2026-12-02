@@ -5,7 +5,7 @@ import { clamp01, ease } from '../core/math.js';
 import { RARITY, rgba } from '../core/color.js';
 import { drawText, measureText } from '../gfx/font.js';
 import { drawWood, drawPaper, drawFrame, drawStamp } from '../ui/panels.js';
-import { pixelGradient } from '../ui/aero.js';
+import { pixelGradient, pixelRectPath, pixelRoundFill } from '../ui/aero.js'; // [round35]
 import { getUiIcon } from '../gfx/uiicons.js';
 import { spriteFromAscii } from '../gfx/pixel.js';
 import { makeCanvas, ctxOf } from '../core/canvas.js';
@@ -78,7 +78,7 @@ export function drawCatchCard(ctx, card, W, H, cursor) {
   // the fish wiggling in a little framed window of water
   const fr = drawFrame(ctx, r.x + 14, r.y + 41, r.w - 28, 54, { style: sp.rarity === 'legendary' ? 'gold' : 'wood' });
   ctx.save();
-  ctx.beginPath(); ctx.rect(fr.x, fr.y, fr.w, fr.h); ctx.clip();
+  pixelRectPath(ctx, fr.x, fr.y, fr.w, fr.h, 4); ctx.clip(); // [round35] matches the frame's rounded hole
   const bg = pixelGradient(ctx, 0, fr.y, 0, fr.y + fr.h, [[0, '#8ae0f0'], [1, '#2a8ab8']], 4); // [pixui30] banded
   ctx.fillStyle = bg; ctx.fillRect(fr.x, fr.y, fr.w, fr.h);
   const c = compiled(sp.look, rec.variant, sp.id);
@@ -94,8 +94,7 @@ export function drawCatchCard(ctx, card, W, H, cursor) {
   for (const tr of traitList(rec).slice(0, 3)) {
     const w = measureText(tr.text) + 6;
     if (tx + w > r.x + r.w - 14) break;
-    ctx.fillStyle = rgba('#2a1a10', 0.75);
-    ctx.fillRect(tx, sy + 11, w, 10);
+    pixelRoundFill(ctx, tx, sy + 11, w, 10, 'pill', rgba('#2a1a10', 0.75)); // [round35] pill chips
     drawText(ctx, tr.text, tx + 3, sy + 12, { color: tr.color });
     tx += w + 3;
   }

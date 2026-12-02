@@ -84,9 +84,9 @@ export function run() {
     pixelGlassPlate(g, 360, 82, 30, {});
     drawAeroGlow(g, 420, 82, 20, '#fff6a0', 0.8);
     pixelRect(g, 270, 100, 40, 20, 4, '#e8fff0', { outline: '#3a9a5a', hi: '#ffffff', lo: '#bfe8cc' });
-    pixelShadow(g, 320, 100, 40, 20, 2, 2, { n: 2 }); pixelRect(g, 320, 100, 40, 20, 6, '#ffe8ea', { outline: '#d0485a', hi: '#ffffff' });
+    pixelShadow(g, 320, 100, 40, 20, 2, 2, { r: 6 }); pixelRect(g, 320, 100, 40, 20, 6, '#ffe8ea', { outline: '#d0485a', hi: '#ffffff' });
     g.strokeStyle = '#0a3e74'; pixelRectPath(g, 370.5, 100.5, 39, 19, 12); g.stroke();
-    pixelHalo(g, 420, 100, 40, 20, 2, '#ffffff', 1); pixelRect(g, 420, 100, 40, 20, 4, '#59c3ff', { outline: '#0b4a8a' });
+    pixelHalo(g, 420, 100, 40, 20, 4, '#ffffff', 1); pixelRect(g, 420, 100, 40, 20, 4, '#59c3ff', { outline: '#0b4a8a' });
     drawAeroLabel(g, 'drawAeroLabel', 270, 130, {});
     drawBubble(g, 280, 170, 120, 30, { tailX: 270, tailY: 215 });
     drawText(g, 'speech bubble', 290, 180, { color: '#0c3a52' });

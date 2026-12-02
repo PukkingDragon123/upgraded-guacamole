@@ -19,7 +19,7 @@ import { SPECIES, SPECIES_BY_ID } from '../fish/species.js';
 import { MUTATIONS } from '../fish/traits.js';
 import { BAITS } from '../store/bait.js';
 import { baitSprite } from '../fishing/baitart.js';
-import { AERO, aeroCached, aeroSurface, drawAeroFrame, drawAeroCard, drawAeroBar, drawAeroBubble, drawSparkle, drawAeroGlow, toneFrom, uiFont, capH, uiScaleMode } from './aero.js';
+import { AERO, aeroCached, aeroSurface, drawAeroFrame, drawAeroCard, drawAeroBar, drawAeroBubble, drawSparkle, drawAeroGlow, toneFrom, uiFont, capH, uiScaleMode, pixelRoundFill, pixelRectPath, pixelHalo } from './aero.js'; // [round35]
 import { panelRect } from './ui.js';
 
 // [phase6:ui] text faces + metrics follow the UI size (Normal keeps the classic look)
@@ -341,14 +341,13 @@ export class JournalPanel {
       ctx.drawImage(aeroCached(`dexcellu|${w}|${h}|${k}`, () => aeroSurface(w, h, { top: '#f4fbff', mid: '#dcedf6', bot: '#c0d8e8', edge: '#8ab0c8', r: 6, gloss: 0.5, glossH: Math.round(h * 0.4), curve: 2, rim: 0.8, glow: 0.3, inset: true, a: [0.9, 0.9] })), x, y);
     }
     if (sp.rarity === 'legendary' || sp.rarity === 'epic') {
-      ctx.fillStyle = rgba(rar.color, k === 'caught' ? 0.9 : 0.35);
-      ctx.fillRect(x + 4, y + h - 2, w - 8, 1);
+      pixelRoundFill(ctx, x + 5, y + h - 3, w - 10, 2, 'pill', rgba(rar.color, k === 'caught' ? 0.9 : 0.35)); // [round35]
     }
-    if (hov && k === 'caught') { ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4); }
+    if (hov && k === 'caught') pixelRoundFill(ctx, x + 2, y + 2, w - 4, h - 4, 4, 'rgba(255,255,255,0.18)'); // [round35]
     const s = fitScale(sp, w - 8, h - 8, 1.5);
     const g = this.game;
     ctx.save();
-    ctx.beginPath(); ctx.rect(x + 1, y + 1, w - 2, h - 2); ctx.clip();
+    pixelRectPath(ctx, x + 1, y + 1, w - 2, h - 2, 5); ctx.clip(); // [round35] rounded clip
     if (k === 'caught') {
       drawFishFit(ctx, sp, x + w / 2, y + h / 2, s, t, { lookX: hov ? g.input.x : null, lookY: hov ? g.input.y : null, emotion: hov ? 'happy' : 'neutral', blink: (t % 4) < 0.12 ? 1 : 0 });
     } else {
@@ -365,13 +364,7 @@ export class JournalPanel {
       if (this.entry(sp.id)?.variants?.shiny && (t * 1.3) % 2 < 0.25) drawSparkle(ctx, x + w - 6, y + 6, 2, 1);
     }
     if (sel) {
-      ctx.drawImage(aeroCached(`dexsel|${w}|${h}`, () => {
-        const c = makeCanvas(w + 4, h + 4), q = ctxOf(c);
-        q.fillStyle = '#ffffff';
-        q.fillRect(3, 0, w - 2, 2); q.fillRect(3, h + 2, w - 2, 2); q.fillRect(0, 3, 2, h - 2); q.fillRect(w + 2, 3, 2, h - 2);
-        q.fillRect(1, 1, 2, 2); q.fillRect(w + 1, 1, 2, 2); q.fillRect(1, h + 1, 2, 2); q.fillRect(w + 1, h + 1, 2, 2);
-        return c;
-      }), x - 2, y - 2);
+      pixelHalo(ctx, x, y, w, h, 6, '#ffffff', 1, 2); // [round35] a 2 px rounded selection ring
     }
   }
 
@@ -430,7 +423,7 @@ export class JournalPanel {
     const iw = w;
     ctx.drawImage(aeroCached(`dexwin|${iw}|${ih}|${B.id}`, () => waterTex(iw, ih, B, 12)), x, y);
     ctx.save();
-    ctx.beginPath(); ctx.rect(x + 2, y + 2, iw - 4, ih - 4); ctx.clip();
+    pixelRectPath(ctx, x + 2, y + 2, iw - 4, ih - 4, 10); ctx.clip(); // [round35] rounded window clip
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     for (let i = 0; i < 4; i++) {
       const bx = x + ((i * 83 + this.t * 6) % (iw + 60)) - 30;

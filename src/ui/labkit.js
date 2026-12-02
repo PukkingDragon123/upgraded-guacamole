@@ -11,7 +11,7 @@
 import { drawText, measureText } from '../gfx/font.js';
 import { getUiIcon } from '../gfx/uiicons.js';
 import { rgba, mix, shade, RARITY } from '../core/color.js';
-import { drawAeroButton, drawAeroCoin, fmtAero, AERO, drawAeroSurface, drawAeroBar, pixelRect, pixelShadow, notchOf } from './aero.js';
+import { drawAeroButton, drawAeroCoin, fmtAero, AERO, drawAeroSurface, drawAeroBar, pixelRect, pixelShadow, pixelBubble } from './aero.js'; // [round35]
 import { labIcon, labIconCached, GLYPHS } from './labicons.js';
 import { ecoOrb, roundRectPath } from './labart.js';
 import { ITEMS } from '../build/items.js';
@@ -53,7 +53,7 @@ export function anyIcon(name, px = 12) {
 // [pixui30] frosted card as pixel art: hard shadow, stepped corners, dark outline, light bevel, flat bands
 export function glassCard(ctx, x, y, w, h, o = {}) {
   const al = o.alpha ?? 0.95;
-  pixelShadow(ctx, x, y, w, h, 1, 2, { n: notchOf(o.r ?? 8, w, h), alpha: 0.18, color: '#0a4a7a' });
+  pixelShadow(ctx, x, y, w, h, 1, 2, { r: o.r ?? 8, alpha: 0.18, color: '#0a4a7a' });
   drawAeroSurface(ctx, x, y, w, h, { top: '#ffffff', mid: '#f2fbff', bot: o.bottom || '#d6f0fb', a: [al, Math.max(0, al - 0.03)], edge: o.edge || '#5a9ec4', r: o.r ?? 8, gloss: 0.45, glossH: Math.min(20, Math.round(h * 0.3)), rim: 1, glow: 0.25, glowColor: '#bfeaff' });
 }
 
@@ -86,7 +86,7 @@ export function costTiles(ctx, ui, rows, x, y, w, o = {}) {
       const k = fishKeyInfo(c.id);
       if (k.kind === 'biome') { const ic = icon('biome:' + k.id, 10); if (ic) ctx.drawImage(ic, tx + 2, ty + 2); }
       drawFishThumb(ctx, c.id, tx + 10, ty + 11, 15, ui.time);
-      if (k.kind === 'rarity') { ctx.fillStyle = '#0c3a52'; ctx.fillRect(tx + 12, ty + 12, 6, 6); ctx.fillStyle = RARITY[k.id]?.color || '#ffffff'; ctx.fillRect(tx + 13, ty + 13, 4, 4); }
+      if (k.kind === 'rarity') pixelBubble(ctx, tx + 15, ty + 15, 3, { tint: RARITY[k.id]?.color || '#ffffff', iris: false }); // [round35]
       tip = fishLabel(c.id) + ' (kept, not in the tank)';
     }
     const txt = c.kind === 'aero' ? fmtAero(c.need) : `${Math.min(c.have, 999)}/${c.need}`;

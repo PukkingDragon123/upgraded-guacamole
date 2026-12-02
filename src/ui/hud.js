@@ -41,6 +41,7 @@ import { drawTooltip } from './panels.js';
 import {
   AERO, aeroCached, aeroSurface, drawAeroGlow, drawAeroBadge, drawAeroLabel, drawSparkle, drawAeroBubble, drawAeroLeaf, drawGlossOrb, drawVoxDecor, drawLeafSprig,
   uiK, uiFont, capH, setUiScale, drawPixelBrackets,
+  pixelShadow, pixelRoundFill, // [round35]
 } from './aero.js';
 import { currentBait, totalBait } from '../store/bait.js';
 import { drawBaitGloss } from '../fishing/baitart.js';
@@ -567,8 +568,7 @@ export class Hud {
     const a0 = ctx.globalAlpha;
     ctx.globalAlpha = a0 * clamp(this.show * 1.4, 0, 1);
     // glass tray: a frosted aqua dock with a bright lip, soft shadow and leaves at both ends
-    ctx.fillStyle = rgba('#03264a', 0.18);
-    ctx.fillRect(tr.x + 8, tr.y + tr.h, tr.w - 16, R(2 * k));
+    pixelShadow(ctx, tr.x, tr.y, tr.w, tr.h, 0, R(2 * k), { r: R(tr.h * 0.46), alpha: 0.18, color: '#03264a' }); // [round35]
     ctx.drawImage(aeroCached(`hudtray|${tr.w}|${tr.h}`, () => aeroSurface(tr.w, tr.h, {
       top: '#d4f8ff', mid: '#48bcf0', bot: '#1270c0', a: [0.9, 0.96], edge: '#0b4a8a', edgeA: 0.95, r: R(tr.h * 0.46),
       gloss: 0.65, glossH: R(tr.h * 0.42), curve: R(3 * k), rim: 0.9, glow: 0.85, glowColor: '#8ff6ff', streak: true, bubbles: 4, seed: 5,
@@ -615,9 +615,8 @@ export class Hud {
       }
     };
     // contact shadow on the tray
-    ctx.fillStyle = rgba('#03264a', 0.16 + hov * 0.06);
     const sw = R(B * (0.62 - hov * 0.1));
-    ctx.fillRect(R(it.x + B / 2 - sw / 2), R(it.y + B + 1), sw, R(2 * k));
+    pixelRoundFill(ctx, R(it.x + B / 2 - sw / 2), R(it.y + B), sw, Math.max(3, R(3 * k)), 'pill', rgba('#03264a', 0.16 + hov * 0.06)); // [round35] round contact shadow
     const lock = this.locked(it); // [hot26] a dim slate tile, greyed icon, gold padlock
     draw(tile(B, lock ? '#7d8eae' : it.tint, !lock && (hov > 0.5 || active))); // [phase8:ui] pixel tile instead of a glass bubble
     const aPrev = ctx.globalAlpha;
@@ -647,8 +646,7 @@ export class Hud {
     // "open" light under the button
     if (active) {
       drawAeroGlow(ctx, it.x + B / 2, it.y + B + R(4 * k), R(7 * k), '#ffffff', 0.9);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(R(it.x + B / 2 - 3 * k), R(it.y + B + 3 * k), R(6 * k), Math.max(1, R(k)));
+      pixelRoundFill(ctx, R(it.x + B / 2 - 4 * k), R(it.y + B + 3 * k), R(8 * k), Math.max(2, R(2 * k)), 'pill', '#ffffff'); // [round35]
     }
     // hover sparkles orbiting the icon + a rising bubble
     if (!calm && hov > 0.3) {
@@ -680,8 +678,7 @@ export class Hud {
     const padX = R(7 * k);
     const lw = padX + tw + (lock ? R(3 * k) : R(5 * k) + kw + R(4 * k));
     const x0 = clamp(cx - R(lw / 2), 4, this.W - lw - 4);
-    ctx.fillStyle = rgba('#03264a', 0.18);
-    ctx.fillRect(x0 + 6, y + lh, lw - 12, 2);
+    pixelShadow(ctx, x0, y, lw, lh, 0, 2, { r: 'pill', alpha: 0.18, color: '#03264a' }); // [round35]
     ctx.drawImage(aeroCached(`hudlbl|${lw}|${lh}`, () => aeroSurface(lw, lh, { tone: 'white', r: 'pill', gloss: 0.7, glossH: R(lh * 0.45), curve: 1, rim: 0.85, glow: 0.5, sparkle: 1 })), x0, y);
     drawText(ctx, text, x0 + padX, y + R((lh - capH(font)) / 2), { font, color: lock ? '#5a4a8a' : AERO.ink, shadow: '#ffffff' });
     if (!lock) keycap(ctx, x0 + padX + tw + R(5 * k), y + R((lh - kh) / 2), it.key, kf);
@@ -698,8 +695,7 @@ export class Hud {
     const a0 = ctx.globalAlpha;
     const calm = !!g.state.settings?.reducedMotion;
     ctx.globalAlpha = a0 * clamp(this.show * 1.4, 0, 1);
-    ctx.fillStyle = rgba('#03264a', 0.18);
-    ctx.fillRect(G.x + 8, G.y + G.h, G.w - 16, R(2 * k));
+    pixelShadow(ctx, G.x, G.y, G.w, G.h, 0, R(2 * k), { r: 'pill', alpha: 0.18, color: '#03264a' }); // [round35]
     ctx.drawImage(aeroCached(`hudgear|${G.w}|${G.h}`, () => aeroSurface(G.w, G.h, {
       top: '#ffffff', mid: '#dff4fd', bot: '#8fd0ee', a: [0.9, 0.93], edge: '#ffffff', edgeA: 0.95, r: 'pill',
       gloss: 0.75, glossH: R(G.h * 0.4), curve: R(3 * k), rim: 0.9, glow: 0.7, glowColor: '#ffffff', sparkle: 1,
@@ -771,8 +767,7 @@ export class Hud {
     this.chip = { x, y, w, h };
     const ch = this.chipHov;
     if (ch > 0.05) drawAeroGlow(ctx, x + w / 2, y + h / 2, R(w * 0.6), '#ffffff', 0.4 * ch);
-    ctx.fillStyle = rgba('#03264a', 0.14);
-    ctx.fillRect(x + 8, y + h, w - 16, R(2 * k));
+    pixelShadow(ctx, x, y, w, h, 0, R(2 * k), { r: 'pill', alpha: 0.14, color: '#03264a' }); // [round35]
     ctx.drawImage(aeroCached(`hudchip|${w}|${h}|${this.chipHover ? 1 : 0}`, () => aeroSurface(w, h, {
       tone: this.chipHover ? 'white' : 'frost', r: 'pill', gloss: 0.75, glossH: R(h * 0.42), curve: 2, rim: 0.9, glow: 0.5, glowColor: '#bfeaff', a: [0.95, 0.92],
     })), x, y);

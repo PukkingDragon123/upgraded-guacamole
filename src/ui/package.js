@@ -7,7 +7,7 @@ import { rgba, RARITY, RARITY_ORDER, mix, shade } from '../core/color.js';
 import { rng } from '../core/rng.js';
 import { drawText, measureText, wrapText } from '../gfx/font.js';
 import { drawWood, drawPlank } from './panels.js';
-import { pixelGradient } from './aero.js';
+import { pixelGradient, pixelRectPath, pixelRoundFill, pixelHalo } from './aero.js'; // [round35]
 import { getUiIcon } from '../gfx/uiicons.js';
 import { SPECIES_BY_ID } from '../fish/species.js';
 import { ITEMS, TIERS, TIER_ORDER, openPackage, grantLoot, inventory } from '../build/items.js';
@@ -87,7 +87,7 @@ export class PackagePanel {
     // dark stage with vignette + spotlight
     const T = TIERS[this.pkg?.tier] || TIERS.crate;
     ctx.save();
-    ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+    pixelRectPath(ctx, r.x, r.y, r.w, r.h, 10); ctx.clip(); // [round35] a rounded stage
     const bg = pixelGradient(ctx, 0, r.y, 0, r.y + r.h, [[0, '#06040c'], [0.45, mix(T.color, '#1a1030', 0.75)], [1, '#06040c']], 7); // [pixui30] banded stage light
     ctx.fillStyle = bg; ctx.fillRect(r.x, r.y, r.w, r.h);
     const cx = Math.round(r.x + r.w / 2), floor = Math.round(r.y + r.h * 0.56);
@@ -180,11 +180,10 @@ export class PackagePanel {
     if (this.phase === 'reveal') this.drawCards(ctx, ui, r, cx, floor, t, dt);
     ctx.restore();
     // flash
-    if (this.flash > 0) { ctx.fillStyle = rgba('#ffffff', this.flash); ctx.fillRect(r.x, r.y, r.w, r.h); this.flash = Math.max(0, this.flash - dt * 2.5); }
-    // frame + title
-    ctx.fillStyle = '#1a0e08';
-    ctx.fillRect(r.x - 2, r.y - 2, r.w + 4, 2); ctx.fillRect(r.x - 2, r.y + r.h, r.w + 4, 2); ctx.fillRect(r.x - 2, r.y, 2, r.h); ctx.fillRect(r.x + r.w, r.y, 2, r.h);
-    ctx.fillStyle = T.color; ctx.fillRect(r.x, r.y, r.w, 1);
+    if (this.flash > 0) { pixelRoundFill(ctx, r.x, r.y, r.w, r.h, 10, rgba('#ffffff', this.flash)); this.flash = Math.max(0, this.flash - dt * 2.5); }
+    // frame + title ([round35] a 2 px rounded rim and a tier-coloured lip under the top curve)
+    pixelHalo(ctx, r.x, r.y, r.w, r.h, 10, '#1a0e08', 1, 2);
+    ctx.fillStyle = T.color; ctx.fillRect(r.x + 7, r.y, r.w - 14, 1);
     const title = this.phase === 'empty' ? 'NO PACKAGES' : T.name.toUpperCase();
     drawPlank(ctx, r.x + r.w / 2 - 90, r.y - 16, 180, 22, { rope: 8, label: title });
     if (ui.button(ctx, r.x + r.w - 24, r.y + 6, 18, 18, '', { icon: 'cross', style: 'shell', tip: 'Close' })) { ui.close(this.id); return; }
@@ -253,11 +252,11 @@ export class PackagePanel {
   }
 
   drawBack(ctx, x, y, w, h, t) {
-    ctx.fillStyle = '#1a0e08'; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = '#5a2a3a'; ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+    pixelRoundFill(ctx, x, y, w, h, 5, '#1a0e08'); // [round35] rounded card back
+    pixelRoundFill(ctx, x + 1, y + 1, w - 2, h - 2, 4, '#5a2a3a');
     ctx.fillStyle = '#7a3a4a';
     for (let yy = 3; yy < h - 3; yy += 4) for (let xx = (yy >> 2) % 2 ? 3 : 5; xx < w - 3; xx += 4) ctx.fillRect(x + xx, y + yy, 2, 2);
-    ctx.fillStyle = '#e0a844'; ctx.fillRect(x + 2, y + 2, w - 4, 1); ctx.fillRect(x + 2, y + h - 3, w - 4, 1);
+    ctx.fillStyle = '#e0a844'; ctx.fillRect(x + 5, y + 2, w - 10, 1); ctx.fillRect(x + 5, y + h - 3, w - 10, 1);
     if (w > 20) drawText(ctx, '?', x + w / 2, y + h / 2 - 7, { align: 'center', scale: 2, color: '#ffd25a', outline: '#3a0a1a' });
     void t;
   }
@@ -272,22 +271,25 @@ export class PackagePanel {
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = rgba(R.color, burst * 0.7);
       const e = Math.round((1 - burst) * 18);
-      ctx.fillRect(x - e, y - e, w + e * 2, h + e * 2);
+      pixelRoundFill(ctx, x - e, y - e, w + e * 2, h + e * 2, 5 + e); // [round35]
       ctx.globalCompositeOperation = 'source-over';
     }
     if (ri >= 3) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = rgba(R.color, 0.2 + 0.1 * Math.sin(t * 4 + c.i));
-      ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+      pixelRoundFill(ctx, x - 3, y - 3, w + 6, h + 6, 8); // [round35]
       ctx.globalCompositeOperation = 'source-over';
     }
-    ctx.fillStyle = '#100810'; ctx.fillRect(x, y, w, h);
+    // [round35] a rounded card: dark rim, a rarity-coloured inner ring, banded body clipped to the round inside
+    pixelRoundFill(ctx, x, y, w, h, 5, '#100810');
+    pixelRoundFill(ctx, x + 1, y + 1, w - 2, h - 2, 4, R.color);
+    ctx.save();
+    pixelRectPath(ctx, x + 2, y + 2, w - 4, h - 4, 3); ctx.clip();
     for (let yy = 1; yy < h - 1; yy += 2) { ctx.fillStyle = mix(mix(R.dark, '#1a0e1a', 0.4), '#0e0810', yy / h); ctx.fillRect(x + 1, y + yy, w - 2, 2); }
-    ctx.fillStyle = R.color;
-    ctx.fillRect(x + 1, y + 1, w - 2, 1); ctx.fillRect(x + 1, y + h - 2, w - 2, 1); ctx.fillRect(x + 1, y + 1, 1, h - 2); ctx.fillRect(x + w - 2, y + 1, 1, h - 2);
+    ctx.restore();
     if (w < cwMin) return;
     ctx.save();
-    ctx.beginPath(); ctx.rect(x + 2, y + 2, w - 4, h - 4); ctx.clip();
+    pixelRectPath(ctx, x + 2, y + 2, w - 4, h - 4, 3); ctx.clip();
     drawItem(this.game.ui ? ctx : ctx, c.id, Math.round(x + w / 2), y + 58, { box: [w - 10, 50], t: t * 1.4, spin: true, look: this.game.state.character });
     ctx.restore();
     const name = c.id === 'coins' ? `${formatCommas(c.qty)} Coins` : it?.name || c.id;

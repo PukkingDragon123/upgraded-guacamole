@@ -42,7 +42,7 @@ import { rollIndividual, sizeScaleOf } from '../fish/traits.js';
 import { nodeFor } from '../game/lab.js';
 import { hasFood, FOOD_DATA, FOOD_ORDER, ensureFoods, foodLock, mealOf } from '../game/foods.js'; // [food24]
 import { sealTex, padlockTex } from '../ui/labtree.js'; // [food24] the Lab's sealed-tile look for locked foods
-import { AERO, fmtAero, drawAeroCoin, drawAeroSurface, drawAeroButton, drawSparkle, drawAeroPanel, uiK, drawPixelBrackets, aeroCached, aeroSurface, drawAeroGlow, drawVoxDecor, drawTitle } from '../ui/aero.js';
+import { AERO, fmtAero, drawAeroCoin, drawAeroSurface, drawAeroButton, drawSparkle, drawAeroPanel, uiK, drawPixelBrackets, aeroCached, aeroSurface, drawAeroGlow, drawVoxDecor, drawTitle, pixelShadow, pixelRoundFill } from '../ui/aero.js'; // [round35]
 import { TANK_TIERS, TANK_IDS, tankTier, aeroRate, GEAR, gearLevel, gearCost, gearMul, gearHappy } from './tanks.js';
 import { SideShape, TankFish, Drops3D, Ripples, DENOMS } from './sim2d.js';
 import { TankScene } from './scene2d.js';
@@ -1543,9 +1543,7 @@ export class Aquarium {
     const a = clamp01(this.winAnim * 1.6);
     if (a < 1) ctx.globalAlpha = a;
     const d = this.winDims();
-    ctx.fillStyle = 'rgba(6,40,80,0.22)';
-    ctx.fillRect(r.x + 4, r.y + off + r.h, r.w - 4, 3);
-    ctx.fillRect(r.x + r.w, r.y + off + 6, 3, r.h - 3);
+    pixelShadow(ctx, r.x, r.y + off, r.w, r.h, 3, 3, { r: 7, alpha: 0.22, color: '#062850' }); // [round35]
     drawAeroSurface(ctx, r.x, r.y + off, r.w, r.h, { tone: 'sky', r: 7, gloss: 0.7, glossH: FRAME.lid + 1, curve: 2, rim: 0.85, glow: 0.6, streak: true });
     const ir = this.winInner();
     const cam = this.winCamera();
@@ -1649,8 +1647,7 @@ export class Aquarium {
     const bob = pour ? 0 : Math.sin(this.t * 3) * 1;
     // the lid points down-left at the cursor
     const x = sc.x + 3 + jig, y = sc.y - h - 4 + bob;
-    ctx.fillStyle = 'rgba(4,30,60,0.18)';
-    ctx.fillRect(Math.round(x + 2), Math.round(y + h + 1), Math.round(w - 4), 2);
+    pixelRoundFill(ctx, Math.round(x + 2), Math.round(y + h), Math.round(w - 4), 3, 'pill', 'rgba(4,30,60,0.18)'); // [round35]
     ctx.drawImage(s, Math.round(x * 2) / 2, Math.round(y * 2) / 2, w, h);
     if (pour && rng.chance(0.5)) {
       const F = FOODS[this.foodType];
@@ -1670,8 +1667,7 @@ export class Aquarium {
   drawTile(ctx, x, y, D, tint, o = {}) {
     const hov = o.hover ? 1 : 0, on = !!o.on;
     const lift = hov ? -2 : on ? 1 : 0;
-    ctx.fillStyle = rgba(shade(tint, -0.7), 0.4);
-    ctx.fillRect(Math.round(x + 3), Math.round(y + D + 1), Math.round(D - 6), 2);
+    pixelRoundFill(ctx, Math.round(x + 3), Math.round(y + D), Math.round(D - 6), 3, 'pill', rgba(shade(tint, -0.7), 0.4)); // [round35]
     if (hov || on) drawAeroGlow(ctx, x + D / 2, y + D / 2 + lift, Math.round(D * 0.8), mix(tint, '#ffffff', 0.5), on ? 0.55 : 0.45);
     ctx.drawImage(this.tileTex(D, tint, hov || on), Math.round(x), Math.round(y + lift));
     return lift;
@@ -1696,8 +1692,7 @@ export class Aquarium {
     const { k, plate: p, font } = L;
     const R = Math.round;
     // ---- the top plate: a chunky aqua voxel slab with the tank's name in voxel letters and three stat wells
-    ctx.fillStyle = 'rgba(3,38,74,0.2)';
-    ctx.fillRect(p.x + 6, p.y + p.h + 1, p.w - 12, R(2 * k));
+    pixelShadow(ctx, p.x, p.y, p.w, p.h, 0, R(2 * k), { r: R(9 * k), alpha: 0.2, color: '#03264a' }); // [round35]
     drawAeroSurface(ctx, p.x, p.y, p.w, p.h, { top: '#d4f8ff', mid: '#48bcf0', bot: '#1270c0', a: [0.96, 0.98], edge: '#0b4a8a', r: R(9 * k), gloss: 0.6, glossH: R(p.h * 0.42), curve: R(2 * k), rim: 0.9, glow: 0.7, glowColor: '#8ff6ff', depth: 2, bubbles: 2, seed: 11, streak: true });
     const nameCx = p.x + R(7 * k) + p.nameW / 2;
     drawAeroSurface(ctx, p.x + R(5 * k), L.wells[0].y, p.nameW + R(4 * k), L.wells[0].h, { tone: 'deep', r: R(5 * k), inset: true, gloss: 0.25, rim: 0.5, glow: 0.4, glowColor: '#3ab0ff' });
@@ -1753,8 +1748,7 @@ export class Aquarium {
   drawDock(ctx, dock, L) {
     if (!dock.length) return;
     const D = L.dock, R = Math.round, kd = D.kd;
-    ctx.fillStyle = 'rgba(3,38,74,0.22)';
-    ctx.fillRect(D.x + 6, D.y + D.h + 1, D.w - 12, R(3 * kd));
+    pixelShadow(ctx, D.x, D.y, D.w, D.h, 0, R(3 * kd), { r: R(9 * kd), alpha: 0.22, color: '#03264a' }); // [round35]
     drawAeroSurface(ctx, D.x, D.y, D.w, D.h, { top: '#d4f8ff', mid: '#48bcf0', bot: '#1270c0', a: [0.95, 0.98], edge: '#0b4a8a', r: R(9 * kd), gloss: 0.45, glossH: R(16 * kd), curve: R(2 * kd), rim: 0.9, glow: 0.7, glowColor: '#8ff6ff', depth: 2, bubbles: 3, seed: 23 });
     // voxel ornaments in the rail's spare space: bubbles on top, a starfish at the foot
     const spare = D.ty - D.y;
@@ -1783,8 +1777,7 @@ export class Aquarium {
   // the tray last showed it breaks its seal (the padlock drops, the colour floods back, a sparkle burst).
   drawFeedPanel(ctx) {
     const r = this.feedPanelRect(), R = Math.round, kd = r.kd;
-    ctx.fillStyle = 'rgba(3,38,74,0.2)';
-    ctx.fillRect(r.x + 6, r.y + r.h + 1, r.w - 12, R(3 * kd));
+    pixelShadow(ctx, r.x, r.y, r.w, r.h, 0, R(3 * kd), { r: R(9 * kd), alpha: 0.2, color: '#03264a' }); // [round35]
     drawAeroSurface(ctx, r.x, r.y, r.w, r.h, { tone: 'frost', r: R(9 * kd), gloss: 0.5, glossH: R(12 * kd), rim: 0.9, glow: 0.5, depth: 2, bubbles: 2, seed: 31 });
     // a little pointer toward the Feed tile
     const fb = this.fullButtons().find((b) => b.id === 'feed');

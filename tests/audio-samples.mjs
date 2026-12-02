@@ -52,7 +52,7 @@ const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /audio|sound|clip/i.test(m.text()))) errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 try {
-  await page.goto(`http://localhost:${server.address().port}/index.html`);
+  await page.goto(`http://localhost:${server.address().port}/index.html?nomenu`); // [menu35] the title menu would set its own music
   await page.waitForFunction(() => window.FISHTOP && window.FISHTOP.audio, null, { timeout: 120000 });
   const A = (expr) => page.evaluate(`(() => { const a = window.FISHTOP.audio; return ${expr}; })()`);
   check('audio unlocks', await A('a.unlock()'));

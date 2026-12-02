@@ -16,6 +16,7 @@ import { gemIcon } from '../gfx/bigicons.js';
 import { drawAngler } from './hud.js';
 import { pxHalo } from './pixui.js'; // [fishui30]
 import { pixelRect, pixelRectPath } from '../ui/aero.js'; // [polish32] stepped pills
+import { drawFishRig } from '../gfx/fishrig.js'; // [feel35] the released fish tossed back
 
 // ------------------------------------------------------------------ glossy jelly text
 // Palettes: vertical gradient stops (top -> bottom), outline, outer glow.
@@ -543,16 +544,25 @@ export class Finale {
         break;
       }
       case 'catch':
-        if (this.st > (this.compact ? 0.15 : 0.45)) this.go('igotit');
+        if (this.st > (this.compact ? 0.15 : 0.45) || this.skip()) this.go('igotit');
         break;
       case 'igotit':
         if (this.hasBoat) { const [hx, hy] = this.hands(); F.focusCam(hx, hy - 36, 2.4, 3); }
-        if (this.st > (this.compact ? 0.05 : F.bossWin ? 5.2 : 2.4)) return 'caught';
+        // [feel35] the photo-op is shorter (was 2.4 s) and a click / Space goes straight to the card
+        if (this.st > (this.compact ? 0.05 : F.bossWin ? 5.2 : 1.7) || (this.st > 0.3 && !F.bossWin && this.skip())) return 'caught';
         break;
       default: break;
     }
     if (this.portraitOn) this.portrait = Math.min(1, this.portrait + rdt * 3);
     return 'ok';
+  }
+
+  // [feel35] a click or Space hurries the landing on to the card (not Enter: the card would take it as Keep)
+  skip() {
+    const inp = this.F.input;
+    if (!inp || this.F.game?.ui?.blocking) return false;
+    if (inp.pressed || inp.keyPressed?.(' ')) { inp.consume?.(); return true; }
+    return false;
   }
 
   // [catch fx] no light rays / spotlight glow around the catch: the fish, splash and particles carry the moment
@@ -705,6 +715,31 @@ export class Outro {
     this.blocksHook = true;
     this.portrait = hasBoat ? 0 : 1;
     this.released = false;
+    this.rel0 = F.game.state?.stats?.released ?? 0; // [feel35] keep or release?
+    this.toss = null; this.wasOpen = false;
+  }
+
+  // [feel35] the card closed: a released fish is tossed back in an arc and plops into the sea; a kept one sparkles
+  // off to the tank. Both are quick (the hook comes back right after).
+  afterCard() {
+    const F = this.F, g = F.game, f = this.fish, b = F.boat;
+    if (!this.hasBoat || !b || !f) return;
+    const h = b.anchorsWorld?.hands || null;
+    const hx = h ? h[0] : b.x, hy = h ? h[1] : (F.world.surfaceY ?? b.y) - 26;
+    const rel = (g.state?.stats?.released ?? 0) > this.rel0;
+    if (rel) {
+      const side = (b.facing || 1);
+      const s = F.world.surfaceY ?? hy + 30;
+      this.toss = { t: 0, dur: 0.55, x0: hx, y0: hy, x1: hx + side * (48 + (F.fishLen?.(f) || 30) * 0.5), y1: s + 2, side, plopped: false };
+      b.holdFish = null;
+      F.setPose('cast', 0.6);
+      F.sfx('net_swish', { vol: 0.5, pitch: 1.2 });
+    } else {
+      F.particles.pixelBurst?.('sparkle', hx, hy - 4, 10, { ramp: 'aqua', speed: [40, 110] });
+      F.particles.hearts?.(hx, hy - 8, 3, { speed: [30, 80] });
+      F.sfx('bubble', { vol: 0.5, pitch: 1.3 });
+      F.sfx('magic', { vol: 0.35, pitch: 1.4 });
+    }
   }
 
   update(dt, rdt) {
@@ -714,11 +749,25 @@ export class Outro {
     if (open && !this.released) {
       // the reveal card takes over: drop the zoom, keep the photo-op on the boat behind it
       this.released = true;
+      for (const it of F.titles.list) if (it.kind === 'igotit') it.dur = Math.min(it.dur, it.t + 0.25); // [feel35] no I GOT IT! left over after a quick card
       F.cam?.release?.(3);
       F.cam?.setLetterbox?.(false);
     }
+    if (open) this.wasOpen = true;
+    else if (this.wasOpen && !this.afterDone) { this.afterDone = true; try { this.afterCard(); } catch (e) { console.error(e); } }
+    const T = this.toss;
+    if (T) {
+      T.t += rdt;
+      if (!T.plopped && T.t >= T.dur) {
+        T.plopped = true;
+        F.ffx?.plop(T.x1, 0.9);
+        F.sfx('splash_small', { vol: 0.55, pitch: 1.1 });
+        F.game.water?.disturb?.(T.x1, T.y1, 0.6, 8);
+      }
+      if (T.t < T.dur + 0.05) return 'ok';
+    }
     if (this.t > 0.6) this.portrait = Math.max(0, this.portrait - rdt * 3);
-    if (F.boat && this.hasBoat && !F.poseHold) F.setPose('hold');
+    if (F.boat && this.hasBoat && !F.poseHold && !T) F.setPose('hold');
     if ((this.t > 0.9 && !open) || this.t > 60) {
       F.cam?.release?.(3);
       F.cam?.setLetterbox?.(false);
@@ -731,7 +780,16 @@ export class Outro {
     return 'ok';
   }
 
-  drawWorld() {}
+  drawWorld(ctx) {
+    const T = this.toss, f = this.fish;
+    if (!T || T.plopped || !f?.c) return;
+    const u = clamp01(T.t / T.dur);
+    const x = lerp(T.x0, T.x1, u), y = lerp(T.y0, T.y1, u) - Math.sin(u * Math.PI) * 26;
+    try {
+      const st = f.rigState({});
+      drawFishRig(ctx, f.c, { ...st, x, y, facing: T.side, angle: (u - 0.35) * 1.6 * T.side, squash: 0, scale: st.scale });
+    } catch (e) { /* the rig may refuse a detached fish: the splash still plays */ }
+  }
 
   drawHud(ctx) {
     if (this.portrait > 0.01 && this.fish) drawPortrait(ctx, this.F, this.fish, this.portrait, 'hold', this.t);

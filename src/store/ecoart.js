@@ -14,7 +14,7 @@
 
 import { makeCanvas, ctxOf } from '../core/canvas.js';
 import { hash1 } from '../core/math.js';
-import { aeroCached, drawAeroButton, drawAeroBubble, drawAeroGlow, drawSparkle, drawSunFlare, pixelGradient, pixelOrbCanvas, pixelRectPath } from '../ui/aero.js';
+import { aeroCached, drawAeroButton, drawAeroBubble, drawAeroGlow, drawSparkle, drawSunFlare, pixelGradient, pixelOrbCanvas, pixelRectPath, cornerOf } from '../ui/aero.js'; // [round35] cornerOf
 import { pixelCloud } from '../gfx/pxsprites.js';
 
 const TAU = Math.PI * 2;
@@ -186,7 +186,8 @@ export function ecoBubbles(ctx, x, y, w, h, t, n = 8) {
     const sp = 6 + hash1(i, 4) * 10;
     const bx = x + hash1(i, 1) * w + Math.sin(t * 1.4 + i) * 3;
     const by = y + h - ((t * sp + hash1(i, 6) * h) % (h + 10)) + 5;
-    ctx.fillStyle = 'rgba(232,250,255,0.75)'; ctx.fillRect(Math.round(bx), Math.round(by), 2, 2); // [pixui30] square pixel bubbles
+    // [round35] tiny round pixel bubbles (a 3 px plus-disc with a white glint)
+    ctx.fillStyle = 'rgba(232,250,255,0.75)'; ctx.fillRect(Math.round(bx), Math.round(by) - 1, 1, 3); ctx.fillRect(Math.round(bx) - 1, Math.round(by), 3, 1);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(bx), Math.round(by), 1, 1);
   }
 }
@@ -265,13 +266,13 @@ export function splashButton(ui, ctx, x, y, w, h, label, o = {}) {
 export function ecoBand(ctx, x, y, w, h, t, o = {}) {
   ctx.save();
   const r = o.r ?? 9;
-  pixelRectPath(ctx, Math.round(x), Math.round(y), Math.round(w), Math.round(h), r); // [pixui30] stepped clip
+  pixelRectPath(ctx, Math.round(x), Math.round(y), Math.round(w), Math.round(h), r); // [round35] rounded clip
   ctx.clip();
   ecoSky(ctx, x, y, w, h, t, { sun: o.sun || [0.62, 0.2], clouds: false, grass: o.grass ?? 7 });
   ecoBubbles(ctx, x, y, w, h, t, 6);
   ctx.restore();
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fillRect(Math.round(x + r), Math.round(y), Math.round(w - r * 2), 1);
+  ctx.fillRect(Math.round(x + cornerOf(r, w, h)), Math.round(y), Math.round(w - cornerOf(r, w, h) * 2), 1);
 }
 
 export function ecoCorners(ctx, x, y, w, h, t, scale = 0.6) {

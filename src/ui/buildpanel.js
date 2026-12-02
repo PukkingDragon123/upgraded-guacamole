@@ -12,7 +12,7 @@ import { rgba, RARITY, shade } from '../core/color.js';
 import { rng } from '../core/rng.js';
 import { drawText, measureText, wrapText } from '../gfx/font.js';
 import { drawWood, drawPaper, drawPlank, drawBar, drawStamp } from './panels.js';
-import { pixelGradient } from './aero.js';
+import { pixelGradient, pixelRoundFill, pixelDashRing, pixelRectPath, pixelHalo } from './aero.js'; // [round35]
 import { getUiIcon } from '../gfx/uiicons.js';
 import { baitSprite } from '../fishing/baitart.js';
 import { BAITS } from '../game/shopdata.js';
@@ -99,10 +99,9 @@ export class BuildTrayPanel {
       const tw = measureText(label, 'small') + 12;
       const r = { x: tx, y: y - 10, w: tw, h: 12 };
       const on = this.tab === id, hov = ui.hover(r);
-      ctx.fillStyle = on ? '#2a6ab8' : hov ? '#1f5aa8' : '#18488a';
-      ctx.fillRect(r.x, r.y, r.w, r.h + 2);
-      ctx.fillStyle = '#e8f6ff';
-      ctx.fillRect(r.x, r.y, r.w, 1); ctx.fillRect(r.x, r.y, 1, r.h); ctx.fillRect(r.x + r.w - 1, r.y, 1, r.h);
+      // [round35] a rounded-top tab: light chalk rim, then the tab colour inside
+      pixelRoundFill(ctx, r.x, r.y, r.w, r.h + 2, 5, '#e8f6ff', 'tab');
+      pixelRoundFill(ctx, r.x + 1, r.y + 1, r.w - 2, r.h + 1, 4, on ? '#2a6ab8' : hov ? '#1f5aa8' : '#18488a', 'tab');
       drawText(ctx, label, r.x + 6, r.y + 4, { font: 'small', color: on ? '#ffffff' : '#9ad0ff' });
       if (hov && inp.pressed) { inp.pressed = false; this.tab = id; this.scroll = 0; g.audio.play('ui_tab'); }
       tx += tw + 3;
@@ -127,8 +126,8 @@ export class BuildTrayPanel {
     ctx.restore();
     if (maxScroll > 0) {
       const k = this.scroll / maxScroll;
-      ctx.fillStyle = rgba('#e8f6ff', 0.25); ctx.fillRect(area.x, area.y + area.h + 3, area.w, 1);
-      ctx.fillStyle = '#e8f6ff'; ctx.fillRect(Math.round(area.x + k * (area.w - 40)), area.y + area.h + 2, 40, 3);
+      pixelRoundFill(ctx, area.x, area.y + area.h + 3, area.w, 1, 'pill', rgba('#e8f6ff', 0.25)); // [round35] pill scroll thumb
+      pixelRoundFill(ctx, Math.round(area.x + k * (area.w - 40)), area.y + area.h + 2, 40, 3, 'pill', '#e8f6ff');
     }
     // ---- selection + tools
     const px = x + w - 312, pw = 300;
@@ -176,13 +175,10 @@ export class BuildTrayPanel {
     const hov = ui.hover(r);
     const usable = e.n > 0;
     const rar = RARITY[def?.rarity || 'common'];
-    ctx.fillStyle = on ? rgba('#ffe27a', 0.16) : hov ? rgba('#ffffff', 0.08) : rgba('#06204a', 0.35);
-    ctx.fillRect(r.x, r.y, r.w, r.h);
-    // chalk frame (dashed), rarity tick
-    ctx.fillStyle = on ? '#ffe27a' : usable ? '#e8f6ff' : rgba('#e8f6ff', 0.35);
-    for (let i = 0; i < r.w; i += 3) { ctx.fillRect(r.x + i, r.y, 2, 1); ctx.fillRect(r.x + i, r.y + r.h - 1, 2, 1); }
-    for (let i = 0; i < r.h; i += 3) { ctx.fillRect(r.x, r.y + i, 1, 2); ctx.fillRect(r.x + r.w - 1, r.y + i, 1, 2); }
-    ctx.fillStyle = rar.color; ctx.fillRect(r.x + 2, r.y + 2, 6, 2);
+    // [round35] a rounded card with a dashed rounded chalk frame and a pill rarity tick
+    pixelRoundFill(ctx, r.x, r.y, r.w, r.h, 6, on ? rgba('#ffe27a', 0.16) : hov ? rgba('#ffffff', 0.08) : rgba('#06204a', 0.35));
+    pixelDashRing(ctx, r.x, r.y, r.w, r.h, 6, on ? '#ffe27a' : usable ? '#e8f6ff' : rgba('#e8f6ff', 0.35));
+    pixelRoundFill(ctx, r.x + 4, r.y + 3, 7, 3, 'pill', rar.color);
     const bob = on ? Math.round(Math.sin(t * 5) * 1) : 0;
     if (e.known) {
       const spr = buildingSprite(e.id, { scale: 0.22, force: true });
@@ -209,7 +205,7 @@ export class BuildTrayPanel {
     if (e.n > 0) {
       const txt = 'x' + e.n;
       const tw = measureText(txt, 'small') + 4;
-      ctx.fillStyle = '#ffe27a'; ctx.fillRect(r.x + r.w - tw - 2, r.y + 2, tw, 8);
+      pixelRoundFill(ctx, r.x + r.w - tw - 4, r.y + 2, tw + 2, 8, 'pill', '#ffe27a'); // [round35]
       drawText(ctx, txt, r.x + r.w - tw, r.y + 3, { font: 'small', color: '#3a2a0a' });
     }
     if (e.built && !e.n) drawText(ctx, 'BUILT', r.x + r.w - 3, r.y + 3, { font: 'small', align: 'right', color: '#9affc8' });
@@ -369,7 +365,7 @@ export class BuildingPanel {
   drawDiorama(ctx, b, def, pv, t) {
     const g = this.game;
     ctx.save();
-    ctx.beginPath(); ctx.rect(pv.x, pv.y, pv.w, pv.h); ctx.clip();
+    pixelRectPath(ctx, pv.x, pv.y, pv.w, pv.h, 6); ctx.clip(); // [round35] rounded diorama well
     const deep = g.ocean?.biome?.id === 'abyss';
     const grd = pixelGradient(ctx, 0, pv.y, 0, pv.y + pv.h, [[0, deep ? '#1a2050' : '#4ab8d0'], [1, deep ? '#0a0a20' : '#1a5578']], 5); // [pixui30] banded
     ctx.fillStyle = grd; ctx.fillRect(pv.x, pv.y, pv.w, pv.h);
@@ -402,9 +398,7 @@ export class BuildingPanel {
     }
     if (Math.random() < 0.06) g.particles?.bubble(pv.x + 10 + Math.random() * (pv.w - 20), ground - 2, { layer: 'ui', life: 2.5, vy: -14 });
     ctx.restore();
-    ctx.fillStyle = '#1a0e08';
-    ctx.fillRect(pv.x - 1, pv.y - 1, pv.w + 2, 1); ctx.fillRect(pv.x - 1, pv.y + pv.h, pv.w + 2, 1);
-    ctx.fillRect(pv.x - 1, pv.y, 1, pv.h); ctx.fillRect(pv.x + pv.w, pv.y, 1, pv.h);
+    pixelHalo(ctx, pv.x, pv.y, pv.w, pv.h, 6, '#1a0e08', 1); // [round35] a rounded rim
   }
 
   drawProduction(ctx, ui, b, a, t) {

@@ -1091,18 +1091,26 @@
       amb: { in: ambIn, verb: ambVerb, vol: ambVol }
     };
   }
-  function applyVolumes(now5 = false) {
+  function applyVolumes(now5 = false, tc = 0.05) {
     if (!B) return;
     const set = (param, v) => {
       if (now5) param.value = v;
-      else ramp2(param, v);
+      else ramp2(param, v, tc);
     };
     set(B.master.gain, curve(vols.master) * TRIM.master);
     for (const [cat, key] of [["sfx", "sfx"], ["music", "music"], ["amb", "ambience"]]) {
-      const v = curve(vols[key]) * TRIM[cat];
+      const v = curve(vols[key]) * TRIM[cat] * (cat === "music" ? S.duck : cat === "amb" ? S.duckA : 1);
       set(B[cat].vol.gain, v);
       set(B[cat].verb.gain, v);
     }
+  }
+  function duck(m = 1, a = m) {
+    m = clamp012(m);
+    a = clamp012(a);
+    if (Math.abs(m - S.duck) < 0.02 && Math.abs(a - S.duckA) < 0.02 && !(m === 1 && S.duck !== 1) && !(a === 1 && S.duckA !== 1)) return;
+    S.duck = m;
+    S.duckA = a;
+    if (B) applyVolumes(false, 0.35);
   }
   function applyMuffle() {
     if (!B) return;
@@ -2225,7 +2233,7 @@
       warned = /* @__PURE__ */ new Set();
       lastPlay = /* @__PURE__ */ new Map();
       vols = { master: 0.8, music: 0.55, sfx: 0.8, ambience: 0.6 };
-      S = { night: false, muffle: 0, music: null, amb: void 0, ambOpts: {} };
+      S = { night: false, muffle: 0, music: null, amb: void 0, ambOpts: {}, duck: 1, duckA: 1 };
       rand = (a, b) => a + Math.random() * (b - a);
       pick = (arr) => arr[Math.random() * arr.length | 0];
       chance = (p) => Math.random() < p;
@@ -3753,6 +3761,8 @@
         setVolumes,
         getVolumes: () => ({ ...vols }),
         setMuffle,
+        duck,
+        // [feel35]
         babble,
         setVoices,
         get voicesOn() {
@@ -6420,15 +6430,34 @@
     }
     return v;
   }
-  function notchOf(r, w, h) {
-    let n2;
-    if (r === "pill") n2 = h < 10 ? 1 : h < 24 ? 2 : 3;
+  function cornerOf(r, w = 999, h = 999) {
+    const m = Math.floor(Math.min(w, h) / 2);
+    let R2;
+    if (r === "pill") R2 = m;
     else {
       r = r ?? 6;
-      n2 = r <= 0 ? 0 : r <= 2 ? 1 : r <= 9 ? 2 : 3;
+      R2 = r <= 0 ? 2 : Math.round(Math.max(3, Math.min(12, r)));
     }
-    while (n2 > 0 && (n2 * 2 + 1 > w || n2 * 2 + 1 > h)) n2--;
-    return n2;
+    return Math.max(0, Math.min(m, R2));
+  }
+  function cornerInsets(R2) {
+    R2 = Math.max(0, Math.round(R2));
+    if (CORNER[R2]) return CORNER[R2];
+    const v = circleInsets(R2 * 2).slice(0, R2);
+    CORNER[R2] = v;
+    return v;
+  }
+  function roundInsets(w, h, r, shape5 = "rect") {
+    const R2 = typeof r === "number" && r < 0 ? 0 : cornerOf(r, w, h);
+    const key = `${w}|${h}|${R2}|${shape5}`;
+    let v = insMemo.get(key);
+    if (v) return v;
+    const CI = cornerInsets(R2);
+    v = new Int16Array(h);
+    for (let y = 0; y < h; y++) v[y] = shape5 !== "bottom" && y < R2 ? CI[y] : shape5 !== "tab" && h - 1 - y < R2 ? CI[h - 1 - y] : 0;
+    if (insMemo.size > 2e3) insMemo.delete(insMemo.keys().next().value);
+    insMemo.set(key, v);
+    return v;
   }
   function nearestHi(c) {
     return withHi(c, () => {
@@ -6450,42 +6479,62 @@
     const top = rgbOf(o.top || T3.top || "#ffffff"), mid = rgbOf(o.mid || T3.mid || o.top || "#d8f0ff"), bot = rgbOf(o.bot || T3.bot || "#8cc8ec");
     const A2 = o.a || T3.a || [1, 1];
     let edge = rgbOf(o.edge || T3.edge || "#0b4a8a"), edgeA = o.edgeA ?? T3.edgeA ?? 1;
-    if (!o.lightEdge && edge[0] * 0.3 + edge[1] * 0.59 + edge[2] * 0.11 > 170) {
+    if (!o.lightEdge && lum2(edge) > 170) {
       edge = mixC(bot, [4, 20, 50], 0.66);
       edgeA = Math.max(edgeA, 0.9);
     }
     const glowC = rgbOf(o.glowColor || T3.glow || "#ffffff");
     const shape5 = o.shape || "rect";
     const gloss = o.gloss ?? 0.6, rim = o.rim ?? 0.8, glow = o.glow ?? 0.5;
-    const N2 = NOTCHES[notchOf(o.r, w, h)];
+    const R2 = cornerOf(o.r, w, h);
+    const INS2 = roundInsets(w, h, o.r, shape5);
     const ringW = o.ring ? Math.min(Math.floor(Math.min(w, h) / 2) - 1, (o.ring | 0) * 2) : 0;
-    const rowIns = (y) => {
-      if (shape5 !== "bottom" && y < N2.length) return N2[y];
-      if (shape5 !== "tab" && h - 1 - y < N2.length) return N2[h - 1 - y];
-      return 0;
-    };
     const M3 = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) {
-      const k = rowIns(y);
+      const k = INS2[y];
       for (let x = k; x < w - k; x++) M3[y * w + x] = 1;
     }
     if (ringW > 0) {
-      const hx0 = ringW, hy0 = ringW, hx1 = w - ringW, hy1 = h - ringW;
-      for (let y = hy0; y < hy1; y++) {
-        const k = y === hy0 || y === hy1 - 1 ? 1 : 0;
-        for (let x = hx0 + k; x < hx1 - k; x++) M3[y * w + x] = 0;
+      const hx0 = ringW, hy0 = ringW, hw = w - ringW * 2, hh = h - ringW * 2;
+      const HI2 = roundInsets(hw, hh, Math.max(2, R2 - ringW + 2));
+      for (let y = 0; y < hh; y++) {
+        const k = HI2[y];
+        for (let x = hx0 + k; x < hx0 + hw - k; x++) M3[(hy0 + y) * w + x] = 0;
       }
     }
     const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h && M3[y * w + x] === 1;
     const D2 = new Uint8Array(w * h);
-    for (let i = 0; i < w * h; i++) D2[i] = M3[i] ? 9 : 0;
-    for (let pass = 1; pass <= 4; pass++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (D2[i] !== 9) continue;
-      const nb2 = (xx, yy) => xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : D2[yy * w + xx];
-      if (nb2(x - 1, y) === pass - 1 || nb2(x + 1, y) === pass - 1 || nb2(x, y - 1) === pass - 1 || nb2(x, y + 1) === pass - 1) D2[i] = pass;
+    const q = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!M3[y * w + x]) continue;
+      if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) {
+        D2[y * w + x] = 1;
+        q.push(y * w + x);
+      }
     }
-    const gH = gloss > 0 && !o.inset ? Math.max(2, Math.min(Math.round(h * 0.6), Math.round(o.glossH ?? Math.min(26, h * 0.42)))) : 0;
+    for (let qi = 0; qi < q.length; qi++) {
+      const i = q[qi], d2 = D2[i];
+      if (d2 >= 6) continue;
+      const x = i % w, y = (i - x) / w;
+      if (x > 0 && M3[i - 1] && !D2[i - 1]) {
+        D2[i - 1] = d2 + 1;
+        q.push(i - 1);
+      }
+      if (x < w - 1 && M3[i + 1] && !D2[i + 1]) {
+        D2[i + 1] = d2 + 1;
+        q.push(i + 1);
+      }
+      if (y > 0 && M3[i - w] && !D2[i - w]) {
+        D2[i - w] = d2 + 1;
+        q.push(i - w);
+      }
+      if (y < h - 1 && M3[i + w] && !D2[i + w]) {
+        D2[i + w] = d2 + 1;
+        q.push(i + w);
+      }
+    }
+    for (let i = 0; i < w * h; i++) if (M3[i] && !D2[i]) D2[i] = 7;
+    const gH = gloss > 0 && !o.inset && !ringW ? Math.max(2, Math.min(Math.round(h * 0.6), Math.round(o.glossH ?? Math.min(26, h * 0.42)))) : 0;
     const bodyH = h - gH;
     const nb = bodyH < 10 ? 1 : bodyH < 34 ? 2 : bodyH < 120 ? 3 : 4;
     const glowH = glow > 0 && h >= 8 ? Math.max(1, Math.round(Math.min(10, h * 0.16))) : 0;
@@ -6493,12 +6542,30 @@
     const sideC = mixC(mid, edge, 0.55);
     const gTop = mixC(mixC(top, mid, 0.18), WHITE, gloss * 0.22), gLow = mixC(mixC(top, mid, 0.55), WHITE, gloss * 0.08);
     const bandCol = (i) => {
-      const t = gH ? (i + 0.5) / nb : (i + 0.5) / nb * 0.999;
-      const s = gH ? 0.35 + t * 0.65 : t;
+      const t = (i + 0.5) / nb;
+      const s = gH ? 0.35 + t * 0.65 : t * 0.999;
       return s < 0.5 ? mixC(top, mid, s / 0.5) : mixC(mid, bot, (s - 0.5) / 0.5);
     };
     const BANDS = [];
     for (let i = 0; i < nb; i++) BANDS.push(bandCol(i));
+    const marginC = gH ? mixC(mixC(top, mid, 0.62), BANDS[0], 0.5) : null;
+    const lm = h >= 16 && w >= 28 ? 3 : 2;
+    const rb = Math.max(0, Math.min(Math.floor((gH - 2) / 2), Math.max(1, Math.round(R2 * 0.6)), 6));
+    const LB = cornerInsets(rb);
+    const lensL = (y) => y < 2 || y >= gH ? 1e9 : INS2[y] + lm + (gH - 1 - y < rb ? LB[gH - 1 - y] : 0);
+    const inLens = (x, y) => {
+      const k = lensL(y);
+      return k < 1e8 && x >= k && x < w - k && D2[y * w + x] >= lm;
+    };
+    const glintOn = gloss > 0 && gH >= 6 && w >= 20;
+    const strokeSpan = Math.round((w - 2 * R2) * 0.34 + R2 * 0.5);
+    const strokeTall = Math.max(1, Math.min(Math.ceil(gH * 0.5) - 1, Math.round(R2 * 0.5) + 1));
+    const lensTop = (() => {
+      for (let y = 2; y < gH; y++) if (lensL(y) < w / 2) return y;
+      return 2;
+    })();
+    const lightTone = lum2(mid) > 150;
+    const iris = o.iris ?? (lightTone && !o.inset && h >= 9);
     const seed = o.seed ?? w * 7 + h * 13;
     const period = Math.max(60, Math.round(w * 0.9));
     const b = new PixelBuffer(w, h);
@@ -6509,9 +6576,12 @@
     const colAt = (x, y) => {
       const chk = (x + y & 1) === 0;
       if (y < gH) {
-        const half = gH >= 6 ? Math.ceil(gH / 2) : gH;
-        if (y < half) return y === half - 1 && half < gH && chk ? gLow : gTop;
-        return y === gH - 1 && chk ? BANDS[0] : gLow;
+        if (inLens(x, y)) {
+          const half = gH >= 6 ? Math.ceil((gH + 2) / 2) : gH;
+          if (y < half) return y === half - 1 && half < gH && chk ? gLow : gTop;
+          return gLow;
+        }
+        return y === gH - 1 && chk ? BANDS[0] : marginC;
       }
       const by = y - gH;
       let i = Math.min(nb - 1, Math.floor(by / Math.max(1, bodyH) * nb));
@@ -6519,7 +6589,7 @@
       let c = BANDS[i];
       if (glowH && y >= h - 1 - glowH - dep) {
         const first = y === h - 1 - glowH - dep;
-        if (!first || chk) c = mixC(c, glowC, glow * 0.4);
+        if (!first || chk) c = mixC(c, glowC, glow * 0.45);
       }
       return c;
     };
@@ -6545,15 +6615,38 @@
           else if (dd === 2 && (!inside(x, y + 2) || !inside(x + 2, y))) c = mixC(c, WHITE, 0.35 * Math.max(0.4, rim));
         } else if (dd === 2 && rim > 0) {
           const up = !inside(x, y - 2), dn = !inside(x, y + 2), lf = !inside(x - 2, y), rt = !inside(x + 2, y);
-          if (up || lf && !dn) c = mixC(c, WHITE, 0.25 + rim * 0.45);
-          else if (dn || rt) c = mixC(c, edge, 0.12 + rim * 0.22);
+          if (up || lf && !dn) c = mixC(c, WHITE, 0.3 + rim * 0.45);
+          else if (dn || rt) {
+            c = mixC(c, edge, 0.12 + rim * 0.22);
+            if (iris && R2 >= 4) {
+              const qx = x + 0.5 - Math.max(R2, Math.min(w - R2, x + 0.5)), qy = y + 0.5 - Math.max(R2, Math.min(h - R2, y + 0.5));
+              if (qx && qy) c = mixC(c, irisAt(Math.atan2(qy, qx) * 180 / Math.PI), 0.45);
+            }
+          }
+        } else if (!o.inset && dd === 3 && h >= 14 && rim > 0 && !inside(x, y + 3) && y > gH) {
+          c = mixC(c, edge, 0.08 + rim * 0.06);
         } else if (o.streak && dd >= 3 && y >= gH * 0.6) {
           const s = (x + y + seed * 3) % period;
           if (s >= 0 && s < 9) c = mixC(c, WHITE, 0.09);
           else if (s >= 14 && s < 16) c = mixC(c, WHITE, 0.07);
         }
+        if (gH >= 4 && gloss > 0 && inLens(x, y)) {
+          const topEdge = !inLens(x, y - 1), leftEdge = !inLens(x - 1, y);
+          const xr = x - INS2[y];
+          if (topEdge && (xr < strokeSpan || xr >= strokeSpan + 2 && xr < strokeSpan + 2 + Math.max(2, Math.round(strokeSpan * 0.18))) || leftEdge && y < lensTop + strokeTall) {
+            c = mixC(c, WHITE, gloss >= 0.5 ? 0.92 : 0.6);
+          }
+        }
         put(i, c, a);
       }
+    }
+    if (glintOn) {
+      const gy = lensTop + 1, gx = lensL(gy) + 1;
+      const W1 = packRGB(255, 255, 255);
+      const ok = (xx, yy) => inLens(xx, yy) && inLens(xx, yy - 1) && inLens(xx - 1, yy);
+      if (ok(gx, gy)) b.set(gx, gy, W1);
+      if (gH >= 12 && h >= 22 && ok(gx + 1, gy)) b.set(gx + 1, gy, W1);
+      if (gH >= 12 && h >= 22 && ok(gx, gy + 1)) b.set(gx, gy + 1, W1);
     }
     const nbub = o.bubbles | 0;
     for (let k = 0; k < nbub; k++) {
@@ -6561,7 +6654,7 @@
       const bx = Math.round(w * (0.08 + 0.84 * hash1(k + 7, seed + 1))), by = Math.round(h * (0.55 + 0.38 * hash1(k + 3, seed + 2)));
       ringInto(b, D2, w, h, bx, by, rr2);
     }
-    if (o.sparkle) sparkleInto(b, D2, w, Math.round(Math.min(w * 0.12, 8)) + 3, 4, o.sparkle === true ? 2 : Math.min(2, o.sparkle));
+    if (o.sparkle) sparkleInto(b, D2, w, Math.round(Math.min(w * 0.12, 8)) + 3 + R2, 4 + (gH ? 2 : 0), o.sparkle === true ? 2 : Math.min(2, o.sparkle));
     return b.toCanvas();
   }
   function blend(d, i, r, g, bl, sa) {
@@ -6600,7 +6693,7 @@
   }
   function surfKey(w, h, o) {
     const t = typeof o.tone === "object" ? JSON.stringify(o.tone) : o.tone || "";
-    return `s|${w}|${h}|${t}|${o.top || ""}|${o.mid || ""}|${o.bot || ""}|${o.a || ""}|${o.edge || ""}|${o.edgeA ?? ""}|${o.r ?? ""}|${o.shape || ""}|${o.gloss ?? ""}|${o.glossH ?? ""}|${o.curve ?? ""}|${o.rim ?? ""}|${o.glow ?? ""}|${o.glowColor || ""}|${o.streak ? 1 : 0}|${o.inset ? 1 : 0}|${o.bubbles | 0}|${o.sparkle || 0}|${o.seed ?? ""}|${o.ring | 0}|${o.depth | 0}|${o.lightEdge ? 1 : 0}`;
+    return `s|${w}|${h}|${t}|${o.top || ""}|${o.mid || ""}|${o.bot || ""}|${o.a || ""}|${o.edge || ""}|${o.edgeA ?? ""}|${o.r ?? ""}|${o.shape || ""}|${o.gloss ?? ""}|${o.glossH ?? ""}|${o.curve ?? ""}|${o.rim ?? ""}|${o.glow ?? ""}|${o.glowColor || ""}|${o.streak ? 1 : 0}|${o.inset ? 1 : 0}|${o.bubbles | 0}|${o.sparkle || 0}|${o.seed ?? ""}|${o.ring | 0}|${o.depth | 0}|${o.lightEdge ? 1 : 0}|${o.iris ?? ""}|r35`;
   }
   function aeroSurface(w, h, o = {}) {
     w = Math.max(1, Math.round(w));
@@ -6614,35 +6707,39 @@
     h = Math.max(3, Math.round(h));
     k = Math.max(0, Math.min(1, k || 0));
     const color = o.color || AERO.aqua;
-    ctx2.drawImage(aeroCached(`bart30|${w}|${h}|${o.back || ""}`, () => surfaceTex(w, h, {
+    const r = o.r ?? "pill";
+    ctx2.drawImage(aeroCached(`bart35|${w}|${h}|${o.back || ""}|${r}`, () => surfaceTex(w, h, {
       top: o.back ? shade(o.back, -0.25) : "#0e3e64",
       mid: o.back ? shade(o.back, -0.1) : "#164c76",
       bot: o.back || "#1c5a86",
       a: [0.55, 0.5],
       edge: "#06243e",
       edgeA: 1,
-      r: h >= 5 ? 1 : 0,
+      r,
       gloss: 0,
       rim: 0.6,
       glow: 0,
-      inset: true
+      inset: true,
+      iris: false
     })), x, y);
-    const fw = Math.round((w - 2) * k);
-    if (fw > 0) {
-      const fill = aeroCached(`barf30|${w - 2}|${h - 2}|${color}|${o.gloss !== false}`, () => pixelArt(pixelFill(w - 2, h - 2, color, o.gloss !== false)));
-      ctx2.drawImage(fill, 0, 0, fw, h - 2, x + 1, y + 1, fw, h - 2);
-      if (fw < w - 2 && fw > 1) {
-        ctx2.fillStyle = shade(color, -0.45);
-        ctx2.fillRect(x + fw, y + 1, 1, h - 2);
+    const iw = w - 2, ih = h - 2;
+    const fw = Math.round(iw * k);
+    if (fw > 0 && ih > 0) {
+      const fill = aeroCached(`barf35|${iw}|${ih}|${color}|${o.gloss !== false}|${r}`, () => pixelArt(pixelFill(iw, ih, color, o.gloss !== false, r === "pill" ? "pill" : Math.max(1, cornerOf(r, w, h) - 1))));
+      const cap = Math.min(Math.ceil(ih / 2), Math.floor(fw / 2), iw);
+      if (fw >= iw) ctx2.drawImage(fill, x + 1, y + 1);
+      else {
+        if (fw - cap > 0) ctx2.drawImage(fill, 0, 0, fw - cap, ih, x + 1, y + 1, fw - cap, ih);
+        if (cap > 0) ctx2.drawImage(fill, iw - cap, 0, cap, ih, x + 1 + fw - cap, y + 1, cap, ih);
       }
     }
     const seg = o.segments | 0;
     if (seg > 1 && seg < w / 3) {
       ctx2.fillStyle = "rgba(6,36,62,0.45)";
-      for (let i = 1; i < seg; i++) ctx2.fillRect(x + 1 + Math.round((w - 2) * i / seg), y + 1, 1, h - 2);
+      for (let i = 1; i < seg; i++) ctx2.fillRect(x + 1 + Math.round((w - 2) * i / seg), y + 2, 1, h - 4 > 0 ? h - 4 : 1);
     }
   }
-  function pixelFill(w, h, color, gloss = true) {
+  function pixelFill(w, h, color, gloss = true, r = "pill") {
     const c = makeCanvas(w, h), g = ctxOf(c);
     g.fillStyle = color;
     g.fillRect(0, 0, w, h);
@@ -6658,7 +6755,19 @@
     }
     if (gloss && h >= 5) {
       g.fillStyle = mix(color, "#ffffff", 0.7);
-      for (let xx = 2; xx < w - 2; xx += 9) g.fillRect(xx, 1, Math.min(4, w - 2 - xx), 1);
+      for (let xx = Math.max(2, Math.ceil(h / 2)); xx < w - Math.ceil(h / 2); xx += 9) g.fillRect(xx, 1, Math.min(4, w - Math.ceil(h / 2) - xx), 1);
+    }
+    if (h >= 3) {
+      const ins = roundInsets(w, h, r);
+      g.globalCompositeOperation = "destination-out";
+      for (let yy = 0; yy < h; yy++) if (ins[yy]) {
+        g.fillRect(0, yy, ins[yy], 1);
+        g.fillRect(w - ins[yy], yy, ins[yy], 1);
+      }
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = shade(color, -0.3);
+      for (let yy = Math.floor(h / 2); yy < h; yy++) g.fillRect(w - ins[yy] - 1, yy, 1, 1);
+      g.globalCompositeOperation = "source-over";
     }
     return c;
   }
@@ -6797,22 +6906,24 @@
     ctx2.globalAlpha = ga;
   }
   function pixelRectPath(ctx2, x, y, w, h, r) {
-    const n2 = notchOf(r, Math.round(w) + 1, Math.round(h) + 1);
+    const W4 = Math.round(w), H = Math.round(h);
     ctx2.beginPath();
-    if (!n2) {
+    if (W4 < 2 || H < 2) {
       ctx2.rect(x, y, w, h);
       return;
     }
-    const N2 = NOTCHES[n2], P6 = [[x + N2[0], y], [x + w - N2[0], y]];
-    for (let i = 0; i < n2; i++) P6.push([x + w - N2[i], y + i + 1], [x + w - (i + 1 < n2 ? N2[i + 1] : 0), y + i + 1]);
-    P6.push([x + w, y + h - n2]);
-    for (let i = n2 - 1; i >= 0; i--) P6.push([x + w - N2[i], y + h - i - 1], [x + w - N2[i], y + h - i]);
-    P6.push([x + N2[0], y + h]);
-    for (let i = 0; i < n2; i++) P6.push([x + N2[i], y + h - i - 1], [x + (i + 1 < n2 ? N2[i + 1] : 0), y + h - i - 1]);
-    P6.push([x, y + n2]);
-    for (let i = n2 - 1; i >= 0; i--) P6.push([x + N2[i], y + i + 1], [x + N2[i], y + i]);
-    ctx2.moveTo(P6[0][0], P6[0][1]);
-    for (let i = 1; i < P6.length; i++) ctx2.lineTo(P6[i][0], P6[i][1]);
+    const rows = roundInsets(W4, H, r);
+    ctx2.moveTo(x + rows[0], y);
+    for (let i = 0; i < H; i++) {
+      const e = x + w - rows[i];
+      ctx2.lineTo(e, y + i);
+      ctx2.lineTo(e, y + i + 1);
+    }
+    for (let i = H - 1; i >= 0; i--) {
+      const e = x + rows[i];
+      ctx2.lineTo(e, y + i + 1);
+      ctx2.lineTo(e, y + i);
+    }
     ctx2.closePath();
   }
   function pixelRect(ctx2, x, y, w, h, r, fill, o = {}) {
@@ -6821,31 +6932,45 @@
     w = Math.round(w);
     h = Math.round(h);
     if (w < 1 || h < 1) return;
-    const n2 = notchOf(r, w, h), N2 = NOTCHES[n2];
-    const ins = (yy) => yy < 0 || yy >= h ? 0 : yy < N2.length ? N2[yy] : h - 1 - yy < N2.length ? N2[h - 1 - yy] : 0;
-    const rows = (col, b2) => {
-      ctx2.fillStyle = col;
-      for (let yy = b2; yy < h - b2; yy++) {
-        const k = (b2 ? Math.max(ins(yy - 1), ins(yy), ins(yy + 1)) : ins(yy)) + b2;
-        if (w - k * 2 > 0) ctx2.fillRect(x + k, y + yy, w - k * 2, 1);
-      }
-    };
     const b = o.outline ? 1 : 0;
-    if (o.outline) rows(o.outline, 0);
-    if (fill) rows(fill, b);
-    const kAt = (yy) => (b ? Math.max(ins(yy - 1), ins(yy), ins(yy + 1)) : ins(yy)) + b;
-    const side0 = n2 + b, sideH = h - (n2 + b) * 2;
-    if (o.hi && h > 2 + b * 2) {
-      ctx2.fillStyle = o.hi;
-      const k = kAt(b);
-      ctx2.fillRect(x + k, y + b, w - k * 2, 1);
-      if (sideH > 0) ctx2.fillRect(x + b, y + side0, 1, sideH);
-    }
-    if (o.lo && h > 2 + b * 2) {
-      ctx2.fillStyle = o.lo;
-      const k = kAt(h - 1 - b);
-      ctx2.fillRect(x + k, y + h - 1 - b, w - k * 2, 1);
-      if (sideH > 0) ctx2.fillRect(x + w - 1 - b, y + side0, 1, sideH);
+    const key = `prect35|${w}|${h}|${r}|${fill || ""}|${o.outline || ""}|${o.hi || ""}|${o.lo || ""}`;
+    ctx2.drawImage(aeroCached(key, () => {
+      const ins = roundInsets(w, h, r);
+      const cv = makeCanvas(w, h), g = ctxOf(cv);
+      const M3 = new Uint8Array(w * h);
+      for (let yy = 0; yy < h; yy++) for (let xx = ins[yy]; xx < w - ins[yy]; xx++) M3[yy * w + xx] = 1;
+      const at = (xx, yy) => xx >= 0 && yy >= 0 && xx < w && yy < h && M3[yy * w + xx] === 1;
+      for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+        if (!at(xx, yy)) continue;
+        const edge = !at(xx - 1, yy) || !at(xx + 1, yy) || !at(xx, yy - 1) || !at(xx, yy + 1);
+        let col = fill;
+        if (b && edge) col = o.outline;
+        else if (o.hi || o.lo) {
+          const up = !at(xx, yy - 1 - b), lf = !at(xx - 1 - b, yy), dn = !at(xx, yy + 1 + b), rt = !at(xx + 1 + b, yy);
+          if (o.hi && (up || lf && !dn)) col = o.hi;
+          else if (o.lo && (dn || rt)) col = o.lo;
+        }
+        if (!col) continue;
+        g.fillStyle = col;
+        g.fillRect(xx, yy, 1, 1);
+      }
+      return pixelArt(cv);
+    }), x, y);
+  }
+  function pixelRoundFill(ctx2, x, y, w, h, r = "pill", color, shape5 = "rect") {
+    x = Math.round(x);
+    y = Math.round(y);
+    w = Math.round(w);
+    h = Math.round(h);
+    if (w < 1 || h < 1) return;
+    if (color) ctx2.fillStyle = color;
+    const ins = roundInsets(w, h, r, shape5);
+    let y0 = 0;
+    for (let yy = 1; yy <= h; yy++) {
+      if (yy < h && ins[yy] === ins[y0]) continue;
+      const k = ins[y0];
+      if (w - k * 2 > 0) ctx2.fillRect(x + k, y + y0, w - k * 2, yy - y0);
+      y0 = yy;
     }
   }
   function parseCol(c) {
@@ -6876,7 +7001,30 @@
     }
     return g;
   }
-  var AERO, AERO_TONES, TONE_ALIAS, customTones, tex, rgbCache2, NOTCHES, mixC, WHITE, coin3d, decor3d, icon3dDraw, BUB_LIGHT;
+  function circleInsets(d) {
+    d = Math.max(1, Math.round(d));
+    let v = circleMemo.get(d);
+    if (v) return v;
+    let half = CIRCLE_HALF[d];
+    if (!half) {
+      half = [];
+      const R2 = d / 2;
+      for (let y = 0; y < Math.ceil(d / 2); y++) {
+        const dy = y + 0.5 - R2;
+        half.push(Math.max(0, Math.round(R2 - Math.sqrt(Math.max(0, R2 * R2 - dy * dy)) - 0.08)));
+      }
+    }
+    v = [];
+    for (let y = 0; y < d; y++) v.push(half[Math.min(y, d - 1 - y)]);
+    circleMemo.set(d, v);
+    return v;
+  }
+  function irisAt(a) {
+    let c = IRIS[0][1];
+    for (const [a0, col] of IRIS) if (a >= a0) c = col;
+    return a < -150 ? IRIS[4][1] : c;
+  }
+  var AERO, AERO_TONES, TONE_ALIAS, customTones, tex, rgbCache2, CORNER, insMemo, mixC, WHITE, lum2, coin3d, decor3d, icon3dDraw, CIRCLE_HALF, circleMemo, IRIS, BUB_LIGHT;
   var init_aero = __esm({
     "src/ui/aero.js"() {
       init_color();
@@ -6934,12 +7082,49 @@
       customTones = /* @__PURE__ */ new Map();
       tex = /* @__PURE__ */ new Map();
       rgbCache2 = /* @__PURE__ */ new Map();
-      NOTCHES = [[], [1], [2, 1], [3, 2, 1]];
+      CORNER = {
+        0: [],
+        1: [1],
+        2: [1, 0],
+        3: [2, 1, 0],
+        4: [2, 1, 0, 0],
+        5: [3, 1, 1, 0, 0],
+        6: [4, 2, 1, 1, 0, 0],
+        7: [4, 3, 2, 1, 0, 0, 0],
+        8: [5, 3, 2, 1, 1, 0, 0, 0],
+        9: [6, 4, 3, 2, 1, 1, 0, 0, 0],
+        10: [6, 4, 3, 2, 2, 1, 1, 0, 0, 0],
+        11: [7, 5, 4, 3, 2, 1, 1, 0, 0, 0, 0],
+        12: [8, 6, 4, 3, 2, 2, 1, 1, 0, 0, 0, 0]
+      };
+      insMemo = /* @__PURE__ */ new Map();
       mixC = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
       WHITE = [255, 255, 255];
+      lum2 = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
       coin3d = null;
       decor3d = null;
       icon3dDraw = null;
+      CIRCLE_HALF = {
+        1: [0],
+        2: [0],
+        3: [1, 0],
+        4: [1, 0],
+        5: [1, 0, 0],
+        6: [1, 0, 0],
+        7: [2, 1, 0, 0],
+        8: [2, 1, 0, 0],
+        9: [3, 1, 1, 0, 0],
+        10: [3, 1, 1, 0, 0],
+        11: [3, 2, 1, 1, 0, 0],
+        12: [4, 2, 1, 1, 0, 0],
+        13: [4, 2, 1, 1, 0, 0, 0],
+        14: [5, 3, 2, 1, 1, 0, 0],
+        15: [5, 3, 2, 1, 1, 0, 0, 0],
+        16: [5, 3, 2, 1, 1, 0, 0, 0],
+        17: [6, 4, 3, 2, 1, 1, 0, 0, 0]
+      };
+      circleMemo = /* @__PURE__ */ new Map();
+      IRIS = [[-150, [150, 244, 255]], [-62, [255, 176, 232]], [8, [200, 178, 255]], [78, [206, 255, 132]], [150, [150, 244, 255]]];
       BUB_LIGHT = (() => {
         const v = [-0.5, -0.62, 0.6], l = Math.hypot(...v);
         return v.map((q) => q / l);
@@ -24161,10 +24346,10 @@ void main() {
     const sat = kind === "glass" ? 1 : look.sat ?? 1.18;
     for (let i = 0; i < N2; i++) {
       if (solid2[i] !== 2) continue;
-      const lum2 = colR[i] * 0.3 + colG[i] * 0.59 + colB[i] * 0.11;
-      colR[i] = Math.min(1, Math.max(0, lum2 + (colR[i] - lum2) * sat));
-      colG[i] = Math.min(1, Math.max(0, lum2 + (colG[i] - lum2) * sat));
-      colB[i] = Math.min(1, Math.max(0, lum2 + (colB[i] - lum2) * sat));
+      const lum3 = colR[i] * 0.3 + colG[i] * 0.59 + colB[i] * 0.11;
+      colR[i] = Math.min(1, Math.max(0, lum3 + (colR[i] - lum3) * sat));
+      colG[i] = Math.min(1, Math.max(0, lum3 + (colG[i] - lum3) * sat));
+      colB[i] = Math.min(1, Math.max(0, lum3 + (colB[i] - lum3) * sat));
     }
     if (kind !== "glass" && look.smoothCol !== false) {
       const NXY = NX2 * NY2, tr = new Float32Array(N2), tg = new Float32Array(N2), tb = new Float32Array(N2);
@@ -36647,7 +36832,7 @@ kmlmk..
         const chrome = m.color("#d0d8e2", { spec: 2.2, smooth: 0.5 });
         const water = m.color("#7ad0f0", { emissive: 0.2, smooth: 0.4 });
         const foam = [m.color("#ffffff", { smooth: 0.9, jitter: 0.02 }), m.color("#e8f4fc", { smooth: 0.9, jitter: 0.02 })];
-        const duck = duckPal(m);
+        const duck2 = duckPal(m);
         const mat = [m.color("#5ab0e8", { jitter: 0.04 }), m.color("#f4f8fc", { jitter: 0.03 })];
         const stream = m.color("#c8f4ff", { emissive: 0.5, jitter: 0 });
         const cx = 32, cz = 20, rx2 = 24, rz2 = 12;
@@ -36667,14 +36852,14 @@ kmlmk..
           m.sphere(x, y, z, 1.6 + h35(i, 4, 2, 3) * 2.2 + frame * 0.2, foam[i % 2]);
         }
         const bobY = [0, 1, 2][frame];
-        miniDuck(m, cx - 9, 22 + bobY, cz + 3, 1, duck, 1);
-        miniDuck(m, cx + 6, 23 + (2 - bobY), cz - 2, 0.85, duck, -1);
-        miniDuck(m, cx + 1 + frame, 24 + bobY, cz + 6, 0.75, duck, 1);
+        miniDuck(m, cx - 9, 22 + bobY, cz + 3, 1, duck2, 1);
+        miniDuck(m, cx + 6, 23 + (2 - bobY), cz - 2, 0.85, duck2, -1);
+        miniDuck(m, cx + 1 + frame, 24 + bobY, cz + 6, 0.75, duck2, 1);
         m.tube([[5, 12, cz, 1.1], [5, 26, cz, 1.1], [9, 28, cz, 1.1], [12, 26, cz, 1]], chrome, 4);
         for (const s of [-1, 1]) m.sphere(5, 23, cz + s * 2.6, 1.3, chrome);
         if (frame === 2) m.line(12, 25, cz, 13, 19, cz, stream, 0.6);
         m.box(cx - 10, 0, 34, cx + 10, 0, 40, (x) => mat[x % 4 < 2 ? 0 : 1]);
-        const inner = /* @__PURE__ */ new Set([water, foam[0], foam[1], ...duck.all, stream]);
+        const inner = /* @__PURE__ */ new Set([water, foam[0], foam[1], ...duck2.all, stream]);
         const front = (x, y, z) => z + 0.5 > cz - 1 && !inner.has(m.get(x, y, z));
         return { m, yaw: 30, ground: [cx, 0, cz + 4], front, anchors: { water: [cx + 2, 21, cz], foam: [cx, 26, cz] } };
       });
@@ -37988,7 +38173,7 @@ kmlmk..
         const glass = m.color("#d8f4ff", { spec: 2 });
         const drink = m.color("#ff9a3a", { emissive: 0.2 });
         const umb = m.color("#ff4a8a", { smooth: 0.3 });
-        const duck = duckPal(m);
+        const duck2 = duckPal(m);
         const cx = 31, cz = 28, R2 = 22;
         const oct3 = (x, z, r) => {
           const dx = Math.abs(x - cx), dz = Math.abs(z - cz);
@@ -38003,7 +38188,7 @@ kmlmk..
           const a = h35(i, frame, 1, 4) * Math.PI * 2, r = Math.sqrt(h35(i, frame, 2, 4)) * (R2 - 6);
           m.sphere(cx + Math.cos(a) * r, 16, cz + Math.sin(a) * r, 0.9 + h35(i, frame, 3, 4) * (frame ? 1.1 : 0.4), foam);
         }
-        miniDuck(m, cx - 6, 15, cz + 6, 0.9, duck, 1);
+        miniDuck(m, cx - 6, 15, cz + 6, 0.9, duck2, 1);
         m.box(cx - 8, 0, cz + R2 + 1, cx + 8, 5, cz + R2 + 7, (x, y, z) => step[z % 3 === 0 ? 1 : 0]);
         m.box(cx - 8, 6, cz + R2 + 1, cx + 8, 11, cz + R2 + 3, (x, y, z) => step[z % 3 === 0 ? 1 : 0]);
         m.box(cx + R2 - 3, 21, cz - 6, cx + R2 + 1, 21, cz + 4, (x, y, z) => towel[(z >> 1) % 2]);
@@ -38014,7 +38199,7 @@ kmlmk..
         m.cone(gx, gz, 24, 26, 0.8, 2.2, drink);
         m.line(gx, 26, gz, gx + 1, 30, gz, glass, 0);
         m.cone(gx + 1, gz, 30, 31, 2.4, 0.3, umb);
-        const inner = /* @__PURE__ */ new Set([water, foam, ...duck.all]);
+        const inner = /* @__PURE__ */ new Set([water, foam, ...duck2.all]);
         const front = (x, y, z) => z + 0.5 > cz - 2 && !inner.has(m.get(x, y, z));
         return { m, yaw: 30, pitch: 30, ground: [cx, 0, cz], light: "#4ad8e0", front, anchors: { water: [cx, 17, cz], top: [cx, 24, cz] } };
       });
@@ -39988,14 +40173,15 @@ kmlmk..
     if (w >= 14 && h >= 14) {
       const c = aeroCached(`frame|${w}|${h}|${style}`, () => {
         const outer = aeroSurface(w, h, { tone: FRAME_TONE[style], r: 6, gloss: 0.6, glossH: Math.round(h * 0.4), curve: 3, rim: 0.9, glow: 0.6, sparkle: 2 });
-        const cc = withHole(outer, fw, fw, w - fw * 2, h - fw * 2, 2, null);
+        const cc = withHole(outer, fw, fw, w - fw * 2, h - fw * 2, 4, null);
         const g = ctxOf(cc);
+        const q = 3;
         g.fillStyle = style === "gold" ? "rgba(90,50,4,0.7)" : "rgba(10,60,110,0.6)";
-        g.fillRect(fw, fw - 1, w - fw * 2, 1);
-        g.fillRect(fw - 1, fw, 1, h - fw * 2);
+        g.fillRect(fw + q, fw - 1, w - fw * 2 - q * 2, 1);
+        g.fillRect(fw - 1, fw + q, 1, h - fw * 2 - q * 2);
         g.fillStyle = "rgba(255,255,255,0.8)";
-        g.fillRect(fw, h - fw, w - fw * 2, 1);
-        g.fillRect(w - fw, fw, 1, h - fw * 2);
+        g.fillRect(fw + q, h - fw, w - fw * 2 - q * 2, 1);
+        g.fillRect(w - fw, fw + q, 1, h - fw * 2 - q * 2);
         return cc;
       });
       ctx2.drawImage(c, x, y);
@@ -40147,6 +40333,7 @@ kmlmk..
       init_font();
       init_icons3d();
       init_gems();
+      init_aero();
       init_walletglass();
       DROP_ART = [
         ".....o.....",
@@ -41031,16 +41218,16 @@ kmlmk..
     const g = ctxOf(c);
     const img = g.createImageData(w, h);
     const o = img.data;
-    const lum2 = (i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+    const lum3 = (i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
     const A2 = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : d[(y * w + x) * 4 + 3];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
       if (d[i + 3] < 100) continue;
-      const L2 = lum2(i);
+      const L2 = lum3(i);
       let edge = A2(x - 1, y) < 100 || A2(x + 1, y) < 100 || A2(x, y - 1) < 100 || A2(x, y + 1) < 100;
       if (!edge) for (const [ox, oy] of [[1, 0], [0, 1]]) {
         const j = ((y + oy) * w + x + ox) * 4;
-        if (Math.abs(lum2(j) - L2) > 52) edge = true;
+        if (Math.abs(lum3(j) - L2) > 52) edge = true;
       }
       let r, gg, b;
       if (edge) {
@@ -59487,6 +59674,9 @@ kmlmk..
       this.turns = 0;
       this.stun = 0;
       this.da = 0;
+      this.px = x;
+      this.py = y;
+      this.prevH = null;
     }
     get active() {
       return this.power > 0.12;
@@ -59525,6 +59715,31 @@ kmlmk..
         if (Math.abs(da) > 2.7) da = 0;
       }
       this.prevA = r > MIN_R ? a : null;
+      const mvx = x - this.px, mvy = y - this.py, ml = Math.hypot(mvx, mvy);
+      this.px = x;
+      this.py = y;
+      let dh = 0, rH = 0;
+      if (ml > 0.75) {
+        const hd = Math.atan2(mvy, mvx);
+        if (this.prevH !== null) {
+          dh = hd - this.prevH;
+          if (dh > Math.PI) dh -= TAU;
+          if (dh < -Math.PI) dh += TAU;
+          if (Math.abs(dh) > 2.5) dh = 0;
+        }
+        this.prevH = hd;
+        if (Math.abs(dh) > 0.02) rH = Math.min(120, ml / Math.abs(dh));
+        this.stillT = 0;
+      } else if (ml < 0.2) {
+        this.prevH = null;
+        this.stillT = (this.stillT || 0) + dt;
+        if (this.stillT > 0.12) this.moveT = 0;
+      }
+      this.moveT = (this.moveT || 0) + dt;
+      if (this.moveT < WINDOW) {
+        if (dh && (!da || Math.sign(dh) === Math.sign(da)) && Math.abs(dh) * 0.85 > Math.abs(da)) da = dh * 0.85;
+        if (rH > this.radius) this.radius = damp(this.radius, rH, 8, dt);
+      }
       this.da = da;
       this.omega = damp(this.omega, da / dt, 7, dt);
       this.spin += da;
@@ -59676,6 +59891,7 @@ kmlmk..
 
   // src/fishing/pixui.js
   init_color();
+  init_aero();
   var PAL3 = {
     ink: "#08203a",
     inkSoft: "#123a5c",
@@ -59695,68 +59911,87 @@ kmlmk..
     kelp: ["#b8e860", "#6cc23a", "#3a8a2a", "#1f5a22"]
   };
   var unitOf = (S12) => Math.max(1, Math.round(S12));
+  var STEP_R = [0, 2, 4, 6];
+  function rowRuns(h, u, R2, fn) {
+    const CI = cornerInsets(R2);
+    for (let yy = 0; yy < h; yy++) {
+      const jt = Math.floor(yy / u), jb = Math.floor((h - 1 - yy) / u);
+      const k = jt < R2 ? CI[jt] : jb < R2 ? CI[jb] : 0;
+      fn(yy, k * u);
+    }
+  }
   function pxFrame(ctx2, x, y, w, h, o = {}) {
-    const u = o.u ?? 1, st = Math.max(1, o.step ?? 2), c = u * st;
+    const u = o.u ?? 1, st = Math.max(1, Math.min(3, o.step ?? 2));
     x = Math.round(x);
     y = Math.round(y);
     w = Math.round(w);
     h = Math.round(h);
+    if (w < 2 * u || h < 2 * u) return;
+    const R2 = Math.max(1, Math.min(STEP_R[st], Math.floor(w / u / 2), Math.floor(h / u / 2)));
     const a0 = ctx2.globalAlpha;
     if (o.alpha !== void 0) ctx2.globalAlpha = a0 * o.alpha;
     ctx2.fillStyle = o.ink || PAL3.ink;
-    for (let i = 0; i <= st; i++) ctx2.fillRect(x + (st - i) * u, y + i * u, w - 2 * (st - i) * u, h - 2 * i * u);
-    const ix = x + u, iy = y + u, iw = w - 2 * u, ih = h - 2 * u, ic = st - 1;
-    const fill = o.fill || PAL3.navy;
-    const bt = Math.max(u, Math.round(ih * (o.topK ?? 0.34))), bb = Math.max(u, Math.round(ih * (o.botK ?? 0.28)));
-    ctx2.fillStyle = fill[0];
-    ctx2.fillRect(ix, iy, iw, bt);
-    ctx2.fillStyle = fill[1];
-    ctx2.fillRect(ix, iy + bt, iw, ih - bt - bb);
-    ctx2.fillStyle = fill[2];
-    ctx2.fillRect(ix, iy + ih - bb, iw, bb);
-    if (o.bevel !== 0) {
-      const rim = o.rim || PAL3.rim;
-      ctx2.fillStyle = rim[0];
-      ctx2.fillRect(ix, iy, iw, u);
-      ctx2.fillRect(ix, iy, u, ih);
-      ctx2.fillStyle = rim[2];
-      ctx2.fillRect(ix, iy + ih - u, iw, u);
-      ctx2.fillRect(ix + iw - u, iy + u, u, ih - u);
+    const outer = [];
+    rowRuns(h, u, R2, (yy, k) => {
+      outer[yy] = k;
+    });
+    for (let y02 = 0, yy = 1; yy <= h; yy++) {
+      if (yy < h && outer[yy] === outer[y02]) continue;
+      const k = outer[y02];
+      if (w - 2 * k > 0) ctx2.fillRect(x + k, y + y02, w - 2 * k, yy - y02);
+      y02 = yy;
     }
-    if (ic > 0) {
-      ctx2.fillStyle = o.ink || PAL3.ink;
-      for (let r = 0; r < ic; r++) {
-        const k = (ic - r) * u;
-        ctx2.fillRect(ix, iy + r * u, k, u);
-        ctx2.fillRect(ix + iw - k, iy + r * u, k, u);
-        ctx2.fillRect(ix, iy + ih - (r + 1) * u, k, u);
-        ctx2.fillRect(ix + iw - k, iy + ih - (r + 1) * u, k, u);
-      }
-      if (o.bevel !== 0) {
-        const rim = o.rim || PAL3.rim;
-        for (let r = 0; r < ic; r++) {
-          const k = (ic - r) * u;
-          ctx2.fillStyle = rim[0];
-          ctx2.fillRect(ix + k, iy + r * u, u, u);
-          ctx2.fillRect(ix + k - u, iy + (r + 1) * u, u, u);
-          ctx2.fillStyle = rim[2];
-          ctx2.fillRect(ix + iw - k - u, iy + ih - (r + 1) * u, u, u);
-          ctx2.fillRect(ix + iw - k, iy + ih - (r + 2) * u, u, u);
+    const ix = x + u, iy = y + u, iw = w - 2 * u, ih = h - 2 * u, Ri = Math.max(1, R2 - 1);
+    const fill = o.fill || PAL3.navy, rim = o.rim || PAL3.rim, bev = o.bevel !== 0;
+    const bt = Math.max(u, Math.round(ih * (o.topK ?? 0.34))), bb = Math.max(u, Math.round(ih * (o.botK ?? 0.28)));
+    const ins = [];
+    rowRuns(ih, u, Ri, (yy, k) => {
+      ins[yy] = k;
+    });
+    const desc = (yy) => {
+      const k = ins[yy], top = yy < ih / 2;
+      const prev = top ? yy >= u ? ins[yy - u] : iw : yy + u < ih ? ins[yy + u] : iw;
+      const run = Math.max(u, Math.min(iw - 2 * k >> 1, prev - k));
+      const band = yy < bt ? 0 : yy >= ih - bb ? 2 : 1;
+      const edge = yy < u ? 1 : yy >= ih - u ? 2 : 0;
+      return [k, band, run, edge, top ? 1 : 0];
+    };
+    const same = (p, q) => p[0] === q[0] && p[1] === q[1] && p[2] === q[2] && p[3] === q[3] && p[4] === q[4];
+    let y0 = 0, d0 = ih > 0 ? desc(0) : null;
+    for (let yy = 1; yy <= ih; yy++) {
+      const d = yy < ih ? desc(yy) : null;
+      if (d && same(d, d0)) continue;
+      const [k, band, run, edge, top] = d0, rh = yy - y0, rw = iw - 2 * k;
+      if (rw > 0) {
+        ctx2.fillStyle = fill[band];
+        ctx2.fillRect(ix + k, iy + y0, rw, rh);
+        if (bev) {
+          if (top) {
+            ctx2.fillStyle = rim[0];
+            ctx2.fillRect(ix + k, iy + y0, edge === 1 ? rw : run, rh);
+            ctx2.fillStyle = rim[2];
+            ctx2.fillRect(ix + iw - k - u, iy + y0, u, rh);
+          } else {
+            ctx2.fillStyle = rim[0];
+            ctx2.fillRect(ix + k, iy + y0, u, rh);
+            ctx2.fillStyle = rim[2];
+            if (edge === 2) ctx2.fillRect(ix + k + u, iy + y0, rw - u, rh);
+            else ctx2.fillRect(ix + iw - k - run, iy + y0, run, rh);
+          }
         }
       }
+      y0 = yy;
+      d0 = d;
     }
     ctx2.globalAlpha = a0;
   }
   function pxHalo(ctx2, cx, cy, w, h, col, a = 0.5, u = 1) {
     if (a <= 0.01) return;
     const a0 = ctx2.globalAlpha;
-    ctx2.fillStyle = col;
     for (let i = 3; i >= 1; i--) {
       const pw = Math.round(w / 2 + i * 3 * u), ph = Math.round(h / 2 + i * 3 * u), x = Math.round(cx - pw), y = Math.round(cy - ph);
       ctx2.globalAlpha = a0 * a * (0.16 + (3 - i) * 0.1);
-      ctx2.fillRect(x + u * 2, y, pw * 2 - u * 4, ph * 2);
-      ctx2.fillRect(x, y + u * 2, pw * 2, ph * 2 - u * 4);
-      ctx2.fillRect(x + u, y + u, pw * 2 - u * 2, ph * 2 - u * 2);
+      pixelRoundFill(ctx2, x, y, pw * 2, ph * 2, Math.min(12, i * 3 * u + 3), col);
     }
     ctx2.globalAlpha = a0;
   }
@@ -59820,12 +60055,16 @@ kmlmk..
     }
   }
 
+  // src/fishing/meter.js
+  init_aero();
+
   // src/fishing/nukebtn.js
   init_math();
   init_canvas();
   init_voxel();
   init_hires();
   init_font();
+  init_aero();
   var NX = 40;
   var NY = 56;
   var NZ = 46;
@@ -60083,12 +60322,12 @@ kmlmk..
       const R2 = renderAt(m, mk, s);
       const ids = R2.r.ids, d = R2.img.data;
       const isGlass = (i2) => ids[i2] === glassIds[0] || ids[i2] === glassIds[1];
-      const lum2 = (i2) => d[i2 * 4] * 0.3 + d[i2 * 4 + 1] * 0.59 + d[i2 * 4 + 2] * 0.11;
+      const lum3 = (i2) => d[i2 * 4] * 0.3 + d[i2 * 4 + 1] * 0.59 + d[i2 * 4 + 2] * 0.11;
       const W4 = R2.W;
       const alpha = (i2) => {
         if (!isGlass(i2)) return 255;
         const edge = !ids[i2 - 1] || !ids[i2 + 1] || !ids[i2 - W4] || !ids[i2 + W4] || !isGlass(i2 - 1) || !isGlass(i2 + 1) || !isGlass(i2 - W4) || !isGlass(i2 + W4);
-        const l = lum2(i2);
+        const l = lum3(i2);
         return l > 240 ? 210 : edge ? 130 : l > 215 ? 70 : 40;
       };
       return { c: toCanvasFrom(R2.img, R2.W, R2.H, null, alpha), project: R2.r.project, W: R2.W, H: R2.H };
@@ -60361,17 +60600,14 @@ kmlmk..
     const ready3 = B2.charges > 0;
     ctx2.globalAlpha = ready3 ? 1 : 0.65;
     const ink = PAL3.ink;
-    ctx2.fillStyle = ink;
-    ctx2.fillRect(kx, ky, kw, kh + 3 * u - down);
+    const kr = 4 * u;
+    pixelRoundFill(ctx2, kx, ky, kw, kh + 3 * u - down, kr, ink);
     const top = beat ? "#fffbd0" : "#f0f8ff", mid = beat ? "#ffe46a" : "#c2d6e6", side = beat ? "#c86a06" : "#5a7490";
-    ctx2.fillStyle = side;
-    ctx2.fillRect(kx + u, ky + kh - 2 * u, kw - 2 * u, 3 * u - down);
-    ctx2.fillStyle = mid;
-    ctx2.fillRect(kx + u, ky + u, kw - 2 * u, kh - 3 * u);
-    ctx2.fillStyle = top;
-    ctx2.fillRect(kx + 2 * u, ky + u, kw - 4 * u, Math.round((kh - 3 * u) * 0.5));
+    pixelRoundFill(ctx2, kx + u, ky + u, kw - 2 * u, kh + u - down, kr - u, side);
+    pixelRoundFill(ctx2, kx + u, ky + u, kw - 2 * u, kh - 3 * u, kr - u, mid);
+    pixelRoundFill(ctx2, kx + 2 * u, ky + u, kw - 4 * u, Math.round((kh - 3 * u) * 0.5), kr - 2 * u, top);
     ctx2.fillStyle = "#ffffff";
-    ctx2.fillRect(kx + u, ky + u, kw - 2 * u, u);
+    ctx2.fillRect(kx + kr, ky + u, kw - 2 * kr, u);
     drawText(ctx2, "SPACE", kx + kw / 2, ky + Math.round((kh - 2 * u - 5 * u) / 2) + u, { font: "small", align: "center", scale: u, color: beat ? "#3a1e06" : "#1a3048" });
     ctx2.globalAlpha = 1;
   }
@@ -60379,6 +60615,7 @@ kmlmk..
   // src/fishing/oceanstrip.js
   init_math();
   init_canvas();
+  init_aero();
   var hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   var mix2 = (a, b, t) => [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
   var css = (c, a = 1) => a >= 1 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -60785,17 +61022,25 @@ kmlmk..
     return art(`console|${L2.w}|${L2.h}|${L2.u}|${L2.panel.w}|${L2.panel.h}`, () => {
       const P6 = L2.panel, u = L2.u, S12 = L2.S;
       const w = P6.w, h = P6.h, c = makeCanvas(w, h), g = ctxOf(c);
-      const ink = PAL3.ink, st = 3;
+      const ink = PAL3.ink;
       const R2 = (x, y, ww, hh, col) => {
         g.fillStyle = col;
         g.fillRect(x, y, ww, hh);
       };
-      for (let i = 0; i <= st; i++) R2((st - i) * u, i * u, w - 2 * (st - i) * u, h - 2 * i * u, ink);
+      const RC = Math.min(6, Math.floor(h / u / 2)), CO2 = cornerInsets(RC), CI = cornerInsets(RC - 1);
+      const rows = Math.ceil(h / u);
+      for (let j = 0; j < rows; j++) {
+        const q = Math.min(j, rows - 1 - j), k = q < RC ? CO2[q] * u : 0;
+        R2(k, j * u, w - 2 * k, u, ink);
+      }
       const ix = u, iy = u, iw = w - 2 * u, ih = h - 2 * u;
+      const cutAt = (yy) => {
+        const r = Math.round(Math.min((yy - iy) / u, (iy + ih - u - yy) / u));
+        return r < RC - 1 && r >= 0 ? CI[r] * u : 0;
+      };
       const inside = (x02, y02, ww, hh, col) => {
         for (let yy = y02; yy < y02 + hh; yy += u) {
-          const r = Math.min((yy - iy) / u, (iy + ih - u - yy) / u);
-          const cut = r < st - 1 ? (st - 1 - r) * u : 0;
+          const cut = cutAt(yy);
           const a = Math.max(x02, ix + cut), b = Math.min(x02 + ww, ix + iw - cut);
           if (b > a) R2(a, yy, b - a, u, col);
         }
@@ -60804,9 +61049,8 @@ kmlmk..
       inside(ix, iy + Math.round(ih * 0.3), iw, Math.round(ih * 0.45), "#5c7088");
       inside(ix, iy + Math.round(ih * 0.75), iw, ih - Math.round(ih * 0.75), "#4a5c72");
       for (let yy = iy; yy < iy + ih; yy += u) {
-        const r = Math.min((yy - iy) / u, (iy + ih - u - yy) / u);
-        const cut = r < st - 1 ? (st - 1 - r) * u : 0;
-        R2(ix + cut, yy, u, u, yy < iy + ih / 2 ? "#c8d8e6" : "#8aa4bc");
+        const cut = cutAt(yy), up = yy < iy + ih / 2, nb = cutAt(up ? yy - u : yy + u), run = Math.max(u, nb - cut);
+        R2(ix + cut, yy, up ? run : u, u, up ? "#c8d8e6" : "#8aa4bc");
         R2(ix + iw - cut - u, yy, u, u, yy < iy + ih / 2 ? "#4a5c72" : "#2e3c4e");
       }
       inside(ix, iy, iw, u, "#c8d8e6");
@@ -61013,6 +61257,16 @@ kmlmk..
     ctx2.fillStyle = "rgba(255,255,255,0.32)";
     for (let i = 0; i < 6; i++) ctx2.fillRect(x0 + (6 + i * 2) * u, y0 + (6 - i) * u, 2 * u, u);
     for (let i = 0; i < 4; i++) ctx2.fillRect(x0 + (13 + i * 2) * u, y0 + (6 - i) * u, 2 * u, u);
+    const CI = cornerInsets(3);
+    ctx2.fillStyle = INK2;
+    for (let j = 0; j < 3; j++) {
+      const k = CI[j] * u;
+      if (!k) continue;
+      for (const yy of [y0 + j * u, y0 + L2.h - (j + 1) * u]) {
+        ctx2.fillRect(x0, yy, k, u);
+        ctx2.fillRect(x0 + L2.w - k, yy, k, u);
+      }
+    }
   }
   var warmI = 0;
   var warmKey = "";
@@ -61064,7 +61318,7 @@ kmlmk..
     ctx2.drawImage(wf, offF * u, 0, w, wf.height, x0, y0 + G.wTop * u, w, wf.height);
     const surfAt = (cx) => G.surf[(clamp(cx, 0, W4 - 1) + offF) % (W4 + P6)];
     if (!shield && (B2.inZone || beat)) {
-      const a = beat ? 0.7 + 0.3 * (Math.floor(t * 12) % 2) : clamp01(0.45 + 0.25 * Math.sin(t * 3) + B2.steady * 0.3);
+      const a = beat ? 0.7 + 0.3 * (Math.floor(t * 12) % 2) : clamp01(0.45 + 0.25 * Math.sin(t * 3) + B2.steady * 0.3 + (B2.zoneFlash || 0) * 0.5);
       ctx2.globalAlpha = a;
       ctx2.drawImage(glowArt(L2, zq(zoneW), Math.floor(t * 5) % 2), x0, y0, w, L2.h);
       ctx2.globalAlpha = 1;
@@ -61354,7 +61608,7 @@ kmlmk..
   }
   function drawMarker(ctx2, F2, B2, L2, t, surfAt) {
     const S12 = L2.S, u = L2.u, y0 = Math.round(L2.cy - L2.h / 2);
-    const m = B2.marker;
+    const m = B2.mShow ?? B2.marker;
     const x = Math.round(mx(L2, m));
     const inZ = B2.inZone && !B2.boss?.shielded && !B2.shielded;
     const red = B2.redFlash > 0.3 && Math.floor(t * 16) % 2;
@@ -61424,6 +61678,18 @@ kmlmk..
         ctx2.fillRect(x + dx, y0 + dy, ds, ds * 2);
         ctx2.fillStyle = "#ffffff";
         ctx2.fillRect(x + dx, y0 + dy, 1, ds);
+      }
+      ctx2.globalAlpha = 1;
+    }
+    if (!B2.beat && !B2.stunned && B2.mode !== "hookset" && Math.abs(mv2) > 0.1) {
+      const dir = mv2 > 0 ? 1 : -1, toward = m * dir < 0 || Math.abs(m) < B2.zoneW * 0.5;
+      const n2 = Math.min(3, 1 + Math.floor((Math.abs(mv2) - 0.1) / 0.35));
+      const cs = Math.max(2, Math.round(3 * S12)), lead = Math.round(iw * 0.5 + 6 * S12), gap = cs + Math.round(3 * S12);
+      const cyc = Math.floor(t * 8) % 3;
+      for (let i = 0; i < n2; i++) {
+        const cx = x + dir * (lead + i * gap), cy = Math.round(L2.cy + u);
+        ctx2.globalAlpha = i === cyc % n2 ? 1 : 0.55;
+        pxCaret(ctx2, cx, cy, cs, dir > 0 ? "right" : "left", toward ? "#8ff6ff" : "#ff9a7a");
       }
       ctx2.globalAlpha = 1;
     }
@@ -61508,6 +61774,7 @@ kmlmk..
   // src/fishing/hud.js
   init_fishicon();
   init_bigicons();
+  init_aero();
   var INK3 = "#0c3a52";
   var iconsReady = false;
   function crankIcon(dir) {
@@ -61567,13 +61834,11 @@ kmlmk..
     pxCaret(ctx2, cx + jx, y + h + 7 * u, 6 * u, "down", "#ffc81e");
     word3D(ctx2, "!", cx + jx, cy - Math.round(7 * S12), { t, scale: 2.1 * S12 * pop, pal: "sun", wobble: 1.5, depth: 6 });
     const n2 = 8, bw = w - 14 * u, sw = Math.floor(bw / n2), bx = Math.round(cx - sw * n2 / 2) + jx, by = y + h - 12 * u, bh = 4 * u;
-    ctx2.fillStyle = PAL3.ink;
-    ctx2.fillRect(bx - u, by - u, sw * n2 + u, bh + 2 * u);
+    pixelRoundFill(ctx2, bx - u, by - u, sw * n2 + u, bh + 2 * u, "pill", PAL3.ink);
     const lit2 = Math.ceil(k * n2);
     for (let i = 0; i < n2; i++) {
       const on = i < lit2;
-      ctx2.fillStyle = !on ? "#0e3558" : k < 0.35 ? Math.floor(t * 10) % 2 ? "#ffffff" : "#ff5a4a" : "#ffd23a";
-      ctx2.fillRect(bx + i * sw, by, sw - u, bh);
+      pixelRoundFill(ctx2, bx + i * sw, by, sw - u, bh, "pill", !on ? "#0e3558" : k < 0.35 ? Math.floor(t * 10) % 2 ? "#ffffff" : "#ff5a4a" : "#ffd23a");
     }
     const down = Math.floor(t * 5) % 2 === 0;
     drawIcon3d(ctx2, down ? "mouse_lit" : "mouse", cx + w / 2 + Math.round(26 * S12), cy - Math.round(12 * S12) + (down ? 2 : 0), Math.round(34 * S12), Math.sin(t * 3) * 0.4);
@@ -61642,12 +61907,10 @@ kmlmk..
     const tab = 8 * u, pad = 6 * u;
     const w = tab + pad * 2 + Math.max(nw, rw + 6 * u + n2 * dgap), h = 34 * u;
     pxFrame(ctx2, x, y, w, h, { u, step: 2, fill: PAL3.navy, rim: PAL3.rim });
-    ctx2.fillStyle = rar.dark || "#5d6b78";
-    ctx2.fillRect(x + 2 * u, y + 3 * u, tab, h - 6 * u);
-    ctx2.fillStyle = rar.color;
-    ctx2.fillRect(x + 2 * u, y + 3 * u, tab - 2 * u, h - 6 * u);
+    pixelRoundFill(ctx2, x + 2 * u, y + 3 * u, tab, h - 6 * u, 3 * u, rar.dark || "#5d6b78");
+    pixelRoundFill(ctx2, x + 2 * u, y + 3 * u, tab - 2 * u, h - 6 * u, 3 * u, rar.color);
     ctx2.fillStyle = "#ffffff";
-    ctx2.fillRect(x + 2 * u, y + 3 * u, u, h - 6 * u);
+    ctx2.fillRect(x + 3 * u, y + 6 * u, u, h - 12 * u);
     const tx = x + 2 * u + tab + pad;
     drawText(ctx2, name, tx, y + 5 * u, { scale: 2 * u, color: "#ffffff", shadow: PAL3.ink });
     drawText(ctx2, rl, tx, y + 23 * u, { font: "small", scale: u, color: rar.color, shadow: PAL3.ink });
@@ -61690,6 +61953,7 @@ kmlmk..
 
   // src/fishing/cinematics.js
   init_aero();
+  init_fishrig();
   var RARITY_GLOSS = { common: "aqua", uncommon: "lime", rare: "aqua", epic: "violet", legendary: "sun" };
   function glossFor(rarity) {
     return RARITY_GLOSS[rarity] || "aqua";
@@ -62162,20 +62426,30 @@ kmlmk..
           break;
         }
         case "catch":
-          if (this.st > (this.compact ? 0.15 : 0.45)) this.go("igotit");
+          if (this.st > (this.compact ? 0.15 : 0.45) || this.skip()) this.go("igotit");
           break;
         case "igotit":
           if (this.hasBoat) {
             const [hx, hy] = this.hands();
             F2.focusCam(hx, hy - 36, 2.4, 3);
           }
-          if (this.st > (this.compact ? 0.05 : F2.bossWin ? 5.2 : 2.4)) return "caught";
+          if (this.st > (this.compact ? 0.05 : F2.bossWin ? 5.2 : 1.7) || this.st > 0.3 && !F2.bossWin && this.skip()) return "caught";
           break;
         default:
           break;
       }
       if (this.portraitOn) this.portrait = Math.min(1, this.portrait + rdt * 3);
       return "ok";
+    }
+    // [feel35] a click or Space hurries the landing on to the card (not Enter: the card would take it as Keep)
+    skip() {
+      const inp = this.F.input;
+      if (!inp || this.F.game?.ui?.blocking) return false;
+      if (inp.pressed || inp.keyPressed?.(" ")) {
+        inp.consume?.();
+        return true;
+      }
+      return false;
     }
     // [catch fx] no light rays / spotlight glow around the catch: the fish, splash and particles carry the moment
     drawWorld() {
@@ -62335,6 +62609,31 @@ kmlmk..
       this.blocksHook = true;
       this.portrait = hasBoat ? 0 : 1;
       this.released = false;
+      this.rel0 = F2.game.state?.stats?.released ?? 0;
+      this.toss = null;
+      this.wasOpen = false;
+    }
+    // [feel35] the card closed: a released fish is tossed back in an arc and plops into the sea; a kept one sparkles
+    // off to the tank. Both are quick (the hook comes back right after).
+    afterCard() {
+      const F2 = this.F, g = F2.game, f = this.fish, b = F2.boat;
+      if (!this.hasBoat || !b || !f) return;
+      const h = b.anchorsWorld?.hands || null;
+      const hx = h ? h[0] : b.x, hy = h ? h[1] : (F2.world.surfaceY ?? b.y) - 26;
+      const rel = (g.state?.stats?.released ?? 0) > this.rel0;
+      if (rel) {
+        const side = b.facing || 1;
+        const s = F2.world.surfaceY ?? hy + 30;
+        this.toss = { t: 0, dur: 0.55, x0: hx, y0: hy, x1: hx + side * (48 + (F2.fishLen?.(f) || 30) * 0.5), y1: s + 2, side, plopped: false };
+        b.holdFish = null;
+        F2.setPose("cast", 0.6);
+        F2.sfx("net_swish", { vol: 0.5, pitch: 1.2 });
+      } else {
+        F2.particles.pixelBurst?.("sparkle", hx, hy - 4, 10, { ramp: "aqua", speed: [40, 110] });
+        F2.particles.hearts?.(hx, hy - 8, 3, { speed: [30, 80] });
+        F2.sfx("bubble", { vol: 0.5, pitch: 1.3 });
+        F2.sfx("magic", { vol: 0.35, pitch: 1.4 });
+      }
     }
     update(dt, rdt) {
       const F2 = this.F, g = F2.game;
@@ -62342,11 +62641,32 @@ kmlmk..
       const open = !!g.ui?.isOpen?.("reveal");
       if (open && !this.released) {
         this.released = true;
+        for (const it2 of F2.titles.list) if (it2.kind === "igotit") it2.dur = Math.min(it2.dur, it2.t + 0.25);
         F2.cam?.release?.(3);
         F2.cam?.setLetterbox?.(false);
       }
+      if (open) this.wasOpen = true;
+      else if (this.wasOpen && !this.afterDone) {
+        this.afterDone = true;
+        try {
+          this.afterCard();
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      const T3 = this.toss;
+      if (T3) {
+        T3.t += rdt;
+        if (!T3.plopped && T3.t >= T3.dur) {
+          T3.plopped = true;
+          F2.ffx?.plop(T3.x1, 0.9);
+          F2.sfx("splash_small", { vol: 0.55, pitch: 1.1 });
+          F2.game.water?.disturb?.(T3.x1, T3.y1, 0.6, 8);
+        }
+        if (T3.t < T3.dur + 0.05) return "ok";
+      }
       if (this.t > 0.6) this.portrait = Math.max(0, this.portrait - rdt * 3);
-      if (F2.boat && this.hasBoat && !F2.poseHold) F2.setPose("hold");
+      if (F2.boat && this.hasBoat && !F2.poseHold && !T3) F2.setPose("hold");
       if (this.t > 0.9 && !open || this.t > 60) {
         F2.cam?.release?.(3);
         F2.cam?.setLetterbox?.(false);
@@ -62360,7 +62680,16 @@ kmlmk..
       }
       return "ok";
     }
-    drawWorld() {
+    drawWorld(ctx2) {
+      const T3 = this.toss, f = this.fish;
+      if (!T3 || T3.plopped || !f?.c) return;
+      const u = clamp01(T3.t / T3.dur);
+      const x = lerp(T3.x0, T3.x1, u), y = lerp(T3.y0, T3.y1, u) - Math.sin(u * Math.PI) * 26;
+      try {
+        const st = f.rigState({});
+        drawFishRig(ctx2, f.c, { ...st, x, y, facing: T3.side, angle: (u - 0.35) * 1.6 * T3.side, squash: 0, scale: st.scale });
+      } catch (e) {
+      }
     }
     drawHud(ctx2) {
       if (this.portrait > 0.01 && this.fish) drawPortrait(ctx2, this.F, this.fish, this.portrait, "hold", this.t);
@@ -67325,6 +67654,28 @@ kmlmk..
       for (let i = 0; i < Math.round(14 * p); i++) this.spawn(BUBBLE, x + (Math.random() - 0.5) * 20, y + 4 + Math.random() * 16, (Math.random() - 0.5) * 20, -(20 + Math.random() * 30), 1.2, Math.random() < 0.4 ? 2 : 1, C_FOAM);
       this.kick(x, 120 + 60 * p, 14 + 4 * p);
     }
+    // [feel35] The lure plopping in (a cast, or the dangling lure dipped in): a small crown, a few beads, ripple lines
+    // running out along the surface, a puff of bubbles under it. power ~0.3 (a dip) .. 1 (a long cast).
+    plop(x, power = 0.6) {
+      const lv = this.levelAt(x);
+      if (lv === null) return;
+      const p = clamp(power, 0.2, 1.2);
+      this.crown(x, lv, 0.3 + p * 0.45);
+      const nd = Math.round(4 + 7 * p);
+      for (let i = 0; i < nd; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6, sp = (50 + Math.random() * 70) * (0.6 + p * 0.5);
+        this.spawn(DROP, x + (Math.random() - 0.5) * 3, lv - 1, Math.cos(a) * sp, Math.sin(a) * sp, 1, 1, Math.random() < 0.5 ? C_WHITE : C_PALE);
+      }
+      for (let i = 0; i < 2; i++) this.spawn(FOAM, x + (Math.random() - 0.5) * 5, lv, (Math.random() - 0.5) * 16, 0, 0.8 + Math.random() * 0.5, 2, C_WHITE);
+      this.ripple(x, lv, 0.35 + p * 0.4);
+      if (p > 0.6) this.ripple(x, lv, p * 0.35, 0.22);
+      for (let i = 0; i < Math.round(3 + 4 * p); i++) this.spawn(BUBBLE, x + (Math.random() - 0.5) * 4, lv + 3 + Math.random() * 6, (Math.random() - 0.5) * 10, -(10 + Math.random() * 18), 0.7 + Math.random() * 0.4, Math.random() < 0.3 ? 2 : 1, C_FOAM);
+      this.kick(x, -(26 + 34 * p), 4 + 3 * p);
+    }
+    // [feel35] a few bubbles off a sinking / twitching lure
+    lureBubbles(x, y, n2 = 1) {
+      for (let i = 0; i < n2; i++) this.spawn(BUBBLE, x + (Math.random() - 0.5) * 3, y + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 8, -(8 + Math.random() * 14), 0.6 + Math.random() * 0.4, 1, C_FOAM);
+    }
     // The haul to the surface before the leap: quick small splashes.
     surfaceThrash(f, p) {
       const len = this.F.fishLen?.(f) || 30;
@@ -67787,6 +68138,12 @@ kmlmk..
       this.maxGhost = null;
       this.ffx = new FightFX(this);
       this.tipBuf = [0, 0, 0, 0];
+      this.castF = null;
+      this.hiddenT = 99;
+      this.ptrSeen = false;
+      this.twitch = 0;
+      this.plopCool = 0;
+      this.landSkip = false;
     }
     // [crate26] Line length: reach in zones (line.js) and the deepest world y the hook may go (Infinity = no limit).
     lineReach() {
@@ -68120,7 +68477,11 @@ kmlmk..
       this.maxCool = Math.max(0, this.maxCool - rdt);
       if (!(this.state === "idle" || this.state === "nibble")) this.atMaxLine = false;
       this.maxK = damp(this.maxK, this.atMaxLine && this.hook.visible ? 1 : 0, 8, rdt);
-      const canHook = worldInput && !g.paused && !g.fishingDisabled && !this.cine?.blocksHook;
+      if (!this.ptrSeen && (inp.inside || inp.external)) this.ptrSeen = true;
+      const canHook = worldInput && this.ptrSeen && !g.paused && !g.fishingDisabled && !this.cine?.blocksHook;
+      this.twitch = Math.max(0, this.twitch - rdt * 5);
+      this.plopCool = Math.max(0, this.plopCool - rdt);
+      const away = this.hiddenT;
       if (this.state === "bite") {
         h.visible = true;
       } else if (this.state === "idle" || this.state === "nibble") {
@@ -68129,16 +68490,25 @@ kmlmk..
           const px3 = h.x;
           const maxY = this.lineMaxY();
           const over = c.y > maxY + 1;
-          if (over && !this.atMaxLine && this.maxCool <= 0) this.onMaxLine();
+          if (over && !this.atMaxLine && this.maxCool <= 0 && !this.castF) this.onMaxLine();
           this.atMaxLine = over;
           this.maxGhost = over ? [c.x, c.y] : null;
-          h.x = c.x;
-          h.y = Math.min(c.y, maxY) + h.dip;
+          const tx = c.x, ty = Math.min(c.y, maxY);
+          h.ax = tx;
+          h.ay = ty;
+          if (this.state === "idle" && !this.castF && away >= 0.5 && this.canFly(tx, ty)) this.startCast(tx, ty);
+          if (this.castF && this.stepCast(rdt, tx, ty)) {
+          } else {
+            h.x = tx;
+            h.y = ty + h.dip;
+          }
           h.av += ((px3 - h.x) * 0.02 - h.angle * 9 - h.av * 2.5) * dt * 10;
         } else if (this.state === "idle") {
           h.visible = false;
         }
       } else h.visible = false;
+      if (!h.visible) this.castF = null;
+      this.hiddenT = h.visible ? 0 : this.hiddenT + rdt;
       h.angle = clamp(h.angle + h.av * dt, -0.9, 0.9);
       h.dip = damp(h.dip, 0, 6, dt);
       this.rodX = damp(this.rodX, h.x, 2.2, dt);
@@ -68146,20 +68516,23 @@ kmlmk..
       this.baitSwing = clamp(this.baitSwing + this.baitSwingV * dt * 10, -0.8, 0.8);
       this.prevHX = h.x;
       const surf = w.surfaceY;
-      const inWater = h.visible && (surf === null || surf === void 0 || h.y > surf + 2);
+      const inWater = h.visible && !this.castF && (surf === null || surf === void 0 || h.y > surf + 2);
       if (inWater && !this.wasInWater && h.visible && surf !== null && surf !== void 0 && this.state === "idle") {
-        this.sfx("cast", { vol: 0.6 });
-        this.particles.splash(h.x, surf, 0.25);
-        this.particles.foam?.(h.x, surf, 3, { spread: 4 });
-        this.particles.aeroBubbles?.(h.x, surf + 6, 3, { w: 3, sizes: [2, 2, 3] });
-        if (g.state?.stats) g.state.stats.casts++;
-        if (this.boat) this.setPose("cast", 0.45);
+        if (this.castPlopped) this.castPlopped = false;
+        else if (away > 0 && away < 0.5) {
+          this.ffx.lureBubbles(h.x, h.y, 2);
+        } else if (this.plopCool <= 0) {
+          this.plopCool = 0.35;
+          this.sfx("splash_small", { vol: 0.35, pitch: 1.5 });
+          this.ffx.plop(h.x, 0.3);
+          if (g.state?.stats) g.state.stats.casts++;
+        }
       }
       this.wasInWater = inWater;
       const bait2 = g.currentBait();
       w.hook.x = h.x;
       w.hook.y = h.y;
-      w.hook.active = h.visible && canHook && this.state === "idle";
+      w.hook.active = h.visible && canHook && this.state === "idle" && !this.castF;
       w.hook.inWater = inWater;
       w.hook.bait = bait2 || BARE;
       w.hook.radiusMul = (this.stats?.baitRadius ?? 1) * (bait2 ? 1 : 0.6) * (0.85 + 0.15 * this.lureK());
@@ -68209,6 +68582,10 @@ kmlmk..
         default:
           break;
       }
+      if (this.ducked && this.state !== "fight") {
+        this.ducked = false;
+        g.audio?.duck?.(1);
+      }
       if (this.zapLine) {
         this.zapLine.t += rdt;
         if (this.zapLine.t > this.zapLine.dur + 0.15) this.zapLine = null;
@@ -68231,6 +68608,86 @@ kmlmk..
       if (this.cine && this.cine.update(dt, rdt) === "done") this.cine = null;
       if (this.lootPop && this.lootPop.update(rdt) === "done") this.lootPop = null;
       this.updateLoops();
+    }
+    // ------------------------------------------------------------------ [feel35] the cast
+    // A fresh cast flies from the rod tip: a short wind-up (the angler's cast pose, skipped ahead so the whip lands on
+    // the throw), the lure arcs out (the line unspools behind it), plops in above the aim (a small pixel crown, beads,
+    // ripple lines, bubbles: no rings), then sinks to the aim. Fish only notice it once it has landed.
+    canFly(tx, ty) {
+      const s = this.world.surfaceY, b = this.boat;
+      if (s === null || s === void 0 || !b || b.visible === false || !b.rodTip) return false;
+      if (this.game.ocean?.travelState || ty <= s + 2) return false;
+      const v = this.cam?.view?.();
+      if (v && (s < v.y0 + 4 || ty - s > (v.y1 - v.y0) * 0.75)) return false;
+      return true;
+    }
+    startCast(tx, ty) {
+      const b = this.boat;
+      this.castF = { t: 0, wind: 0.2, fly: 0, sink: 0.26, x0: 0, y0: 0, ex: tx, ey: 0, sx: tx, sy: ty, stage: "wind" };
+      this.setPose("cast", 0.95);
+      if (b) {
+        b.pose = "cast";
+        b.lastPose = "cast";
+        b.poseT = 0.16;
+      }
+      const [rx2, ry2] = this.rodTip();
+      this.hook.x = rx2;
+      this.hook.y = ry2 + 6;
+      this.castPlopped = false;
+    }
+    // Moves the hook along the flight. Returns true while it owns the hook (wind-up, flight, sink).
+    stepCast(dt, tx, ty) {
+      const C4 = this.castF, h = this.hook;
+      C4.t += dt;
+      const [rx2, ry2] = this.rodTip();
+      if (C4.stage === "wind") {
+        h.x = rx2 - 3;
+        h.y = ry2 + 5;
+        if (C4.t >= C4.wind) {
+          C4.stage = "fly";
+          C4.t = 0;
+          C4.x0 = rx2;
+          C4.y0 = ry2;
+          const s = this.ffx.levelAt(tx) ?? this.world.surfaceY;
+          C4.ex = tx;
+          C4.ey = s;
+          const d = Math.hypot(tx - rx2, s - ry2);
+          C4.fly = clamp(0.24 + d / 700, 0.26, 0.55);
+          C4.apex = Math.min(ry2, s) - clamp(14 + d * 0.22, 16, 70);
+          this.sfx("cast", { vol: 0.5, pitch: clamp(1.25 - d / 900, 0.85, 1.2) });
+        }
+        return true;
+      }
+      if (C4.stage === "fly") {
+        C4.ex = lerp(C4.ex, tx, Math.min(1, dt * 6));
+        const u2 = clamp01(C4.t / C4.fly), e2 = u2 * (2 - u2) * 0.35 + u2 * 0.65;
+        const mx2 = (C4.x0 + C4.ex) / 2;
+        h.x = (1 - e2) * (1 - e2) * C4.x0 + 2 * (1 - e2) * e2 * mx2 + e2 * e2 * C4.ex;
+        h.y = (1 - e2) * (1 - e2) * C4.y0 + 2 * (1 - e2) * e2 * C4.apex + e2 * e2 * C4.ey;
+        if (u2 >= 1) {
+          C4.stage = "sink";
+          C4.t = 0;
+          C4.sx = h.x;
+          C4.sy = C4.ey;
+          const d = Math.hypot(C4.ex - C4.x0, C4.ey - C4.y0), p = clamp(0.35 + d / 260, 0.35, 1);
+          this.ffx.plop(h.x, p);
+          this.particles.aeroBubbles?.(h.x, C4.ey + 6, 2, { w: 3, sizes: [2, 2, 3] });
+          this.sfx("splash_small", { vol: 0.32 + p * 0.25, pitch: 1.45 - p * 0.3 });
+          this.game.water?.disturb?.(h.x, C4.ey + 1, 0.3 + p * 0.3, 5);
+          this.plopCool = 0.35;
+          this.castPlopped = true;
+          const st = this.game.state?.stats;
+          if (st) st.casts++;
+          h.av += (Math.random() - 0.5) * 3;
+        }
+        return true;
+      }
+      const u = clamp01(C4.t / C4.sink), e = 1 - (1 - u) * (1 - u) * (1 - u);
+      h.x = lerp(C4.sx, tx, e);
+      h.y = lerp(C4.sy + 2, ty, e) + h.dip;
+      if (Math.random() < dt * 30) this.ffx.lureBubbles(h.x, h.y - 3, 1);
+      if (u >= 1) this.castF = null;
+      return true;
     }
     // The tutorial's first casts must get a bite: if nothing is keen on the bait for a few seconds, a friendly 'intro'
     // fish (Noobikarp: curious, greedy, bites at once) swims in from just outside the view and goes for the hook.
@@ -68326,6 +68783,8 @@ kmlmk..
           h.dip = 3 + rng.float(0, 2);
           h.av += rng.float(-2, 2);
           f.chompT = 0.15;
+          this.twitch = 1;
+          this.ffx.lureBubbles(h.x, h.y, 2);
           this.sfx("nibble", { pitch: rng.float(0.9, 1.2) });
           this.particles.bubbles(h.x, h.y, 2, { size: 1 });
           this.particles.ring?.(h.x, h.y, 0.25, "rgba(230,250,255,0.5)", { flat: 1 });
@@ -68348,8 +68807,10 @@ kmlmk..
           this.nibbleT = rng.float(0.75, 1.5) / this.lureK();
           if (this.fakeBite && this.nibblesLeft === 1) {
             h.dip = 8;
+            this.twitch = 1.4;
             f.say("!", 0.4);
             this.sfx("nibble", { pitch: 0.7 });
+            this.cam?.rumble?.(0.6, 0.1);
             this.fakeBite = false;
           }
         } else {
@@ -68362,6 +68823,12 @@ kmlmk..
           f.feel("determined", 1);
           f.chompT = 0.3;
           this.sfx("bite");
+          this.sfx("splash_small", { vol: 0.4, pitch: 0.75 });
+          this.cam?.hitstop?.(0.08);
+          this.cam?.rumble?.(1.6, 0.26);
+          this.shake(2);
+          this.twitch = 1.6;
+          this.ffx.lureBubbles(h.x, h.y, 5);
           this.particles.bubbles(h.x, h.y, 6);
           this.particles.aeroBubbles?.(h.x, h.y, 4, { w: 4, sizes: [2, 3, 3, 4] });
           this.particles.ringWave?.(h.x, h.y, 16, "#ffe27a", { life: 0.3, w: 2 });
@@ -68395,6 +68862,7 @@ kmlmk..
       f.feel("determined", 0.2);
       this.focusCam(lerp(f.x, h.x, 0.5), f.y, this.fightZoom() * 0.9, 1.8);
       h.dip = Math.max(h.dip, 4 + tug + Math.sin(this.t * 40) * 2);
+      this.twitch = Math.max(this.twitch, 0.25 + tug / 6);
       if (rng.chance(dt * 14)) this.particles.bubbles(h.x, h.y, 1, { size: 1 });
       const click = (inp.pressed || inp.keyPressed?.(" ")) && !g.ui?.blocking && canHook !== false;
       if (click) {
@@ -68458,6 +68926,8 @@ kmlmk..
       cam?.setLetterbox?.(true);
       cam?.slowmo?.(f.boss ? 0.35 : 0.3, f.boss ? 1.4 : 0.85);
       cam?.flash?.("#e8fbff", 0.35);
+      cam?.hitstop?.(0.05);
+      cam?.rumble?.(2.2, 0.3);
       this.shake(5);
       this.sfx("hookset");
       this.sfx("splash_small", { vol: 0.6, pitch: 0.8 });
@@ -68508,6 +68978,8 @@ kmlmk..
       this.ffx.fight(B2, dt);
       this.tension = B2.tension;
       f.controlled = true;
+      this.fightFeel(B2, rdt);
+      this.ducked = true;
       if (B2.inZone && !B2.beat && !B2.stunned && B2.mode !== "hookset") {
         this.tickT -= rdt;
         if (this.tickT <= 0) {
@@ -68549,6 +69021,39 @@ kmlmk..
       if (r === "land") this.beginLanding();
       else this.fail(r);
     }
+    // [feel35] Per-frame fight feel: the marker as drawn eases after the real one (a crit snap / backfire kick / chomp
+    // slides instead of teleporting), the music ducks under the fight and swells back as the catch nears (a rising
+    // tick at 80 / 85 / 90 / 95 %), and the line creaks louder and faster while it is about to get away.
+    fightFeel(B2, rdt) {
+      B2.mShow = B2.mShow === void 0 ? B2.marker : damp(B2.mShow, B2.marker, 22, rdt);
+      B2.zoneFlash = Math.max(0, (B2.zoneFlash || 0) - rdt * 4);
+      const near = clamp01((B2.progress - 0.75) / 0.22);
+      this.game.audio?.duck?.(B2.boss ? 0.8 : 0.62 + 0.38 * near, 0.55);
+      const step = Math.floor((B2.progress - 0.8) / 0.05);
+      if (B2.nearStep === void 0) B2.nearStep = -1;
+      if (step > B2.nearStep && step >= 0 && step <= 3 && !B2.boss?.shielded) {
+        B2.nearStep = step;
+        this.sfx("timing_good", { vol: 0.22 + step * 0.06, pitch: 1.15 + step * 0.17 });
+        B2.zoneFlash = Math.max(B2.zoneFlash, 0.5);
+      } else if (step < B2.nearStep - 1) B2.nearStep = step + 1;
+      if (B2.loseT > 0.45) {
+        this.loseCue = (this.loseCue ?? 0) - rdt;
+        if (this.loseCue <= 0) {
+          const k = clamp01(B2.loseT / 2.6);
+          this.loseCue = 0.75 - k * 0.45;
+          this.sfx("slack_warn", { vol: 0.35 + k * 0.35, pitch: 0.75 + k * 0.4 });
+          this.cam?.rumble?.(0.6 + k, 0.15);
+          if (!B2.holdOnSaid) {
+            B2.holdOnSaid = true;
+            const L2 = meterLayout(this);
+            this.titles.pop(B2.marker < 0 ? "SPIN! HOLD ON!" : "EASE OFF!", L2.cx, L2.cy - L2.h - 40 * L2.S, "#ffd23a", { scale: 1.6 });
+          }
+        }
+      } else {
+        this.loseCue = 0;
+        if (B2.loseT <= 0.05) B2.holdOnSaid = false;
+      }
+    }
     // ------------------------------------------------------------------ battle callbacks (juice) [simple24]
     fishScreen() {
       const f = this.fish;
@@ -68559,11 +69064,19 @@ kmlmk..
       return [b.cx, b.cy];
     }
     // the marker entered / left the sweet zone
+    // [feel35] no chatter while it hovers on the edge: a cue only after the marker stayed on the other side a moment
     onZone(inside) {
+      const B2 = this.battle, t = this.t;
+      if (!B2) return;
+      const since = t - (B2.zoneCueT ?? -9);
+      B2.zoneCueT = t;
       if (inside) {
-        this.sfx("timing_good", { vol: 0.3, pitch: 1.4 });
-        this.gear.flashOn("#8be04a", 0.35);
-      } else this.sfx("reel_tick", { vol: 0.35, pitch: 0.6 });
+        if (since > 0.3) {
+          this.sfx("timing_good", { vol: 0.28, pitch: 1.4 });
+          this.gear.flashOn("#8be04a", 0.35);
+          B2.zoneFlash = 1;
+        }
+      } else if (since > 0.3 && !B2.beat && !B2.stunned) this.sfx("reel_tick", { vol: 0.3, pitch: 0.6 });
     }
     onLungeWarn(L2) {
       const [sx, sy] = this.fishScreen();
@@ -68577,6 +69090,7 @@ kmlmk..
       this.particles.bubbleTrail?.(f.x, f.y, Math.cos(this.battle?.away ?? 0) * -L2.dir * 90, 0, { n: 6 });
       this.particles.wake?.(f.x, f.y, this.battle?.away ?? 0, 4);
       this.ffx.lunge(this.battle, L2);
+      this.cam?.rumble?.(1.3, 0.22);
       this.shake(3);
       this.meterShake = 0.6;
     }
@@ -68607,6 +69121,8 @@ kmlmk..
     // a press outside the beat: the button wobbles (no charge spent)
     onShockFizzle(why) {
       this.btnDenied = 1;
+      if (this.t - (this.fizzleT ?? -9) < 0.9) return;
+      this.fizzleT = this.t;
       this.sfx("ui_error", { vol: 0.3 });
       if (why === "wait" && this.battle?.charges > 0) {
         const [bx, by] = this.btnPos();
@@ -68650,6 +69166,8 @@ kmlmk..
       this.ffx.shock(grade, chain2);
       this.cam?.flash?.(crit ? "#fff6c0" : "#bff8ff", crit ? 0.4 : 0.22);
       this.cam?.punch?.(f.x, f.y, crit ? 0.1 : 0.05, 0.3);
+      this.cam?.hitstop?.(crit ? 0.1 : 0.045);
+      this.cam?.rumble?.(crit ? 2.6 : 1.4, crit ? 0.38 : 0.2);
       if (crit) this.cam?.slowmo?.(0.35, 0.35);
       this.shake(crit ? 10 : 5);
       this.sfx(crit ? "thunder" : "glitch", { vol: crit ? 0.6 : 0.5, pitch: crit ? 1.3 : 1.2 });
@@ -68680,6 +69198,7 @@ kmlmk..
       this.sfx("static_burst", { vol: 0.7, pitch: 0.6 });
       this.sfx("timing_miss");
       this.shake(5);
+      this.cam?.rumble?.(1.8, 0.25);
       this.cam?.flash?.("#ff9a8a", 0.18);
       this.btnBad = 1;
       this.btnPress = 0.6;
@@ -68946,13 +69465,42 @@ kmlmk..
         this.box.drawWorld(ctx2);
       } else if (h.visible) {
         const [rx2, ry2] = this.rodTip();
-        this.drawRope(ctx2, rx2, ry2, h.x, h.y - 5, this.state === "bite" && this.hs ? 0.5 : this.maxK > 0.5 ? 1 : 0.2, false);
+        const C4 = this.castF;
+        this.drawRope(ctx2, rx2, ry2, h.x, h.y - 5, C4 ? C4.stage === "fly" ? 0.72 : C4.stage === "wind" ? 0.9 : 0.45 : this.state === "bite" && this.hs ? 0.5 : this.maxK > 0.5 ? 1 : 0.2, false);
+        this.drawAim(ctx2);
         if (this.maxK > 0.02) this.drawMaxLineWorld(ctx2);
         this.drawHookAndBait(ctx2);
         if (this.boxHover) drawBoxHover(ctx2, this, this.boxHover);
       }
       this.ffx.draw(ctx2);
       if (!this.hostCine) this.drawCinematicWorld(ctx2);
+    }
+    // [feel35] Aim preview: where the lure meets the water - a dangling lure above the surface, or a cast in flight. Two
+    // tiny foam dashes and a bead on the live waterline, crisp in screen pixels, pulsing softly. No rings.
+    drawAim(ctx2) {
+      const h = this.hook, C4 = this.castF, s = this.world.surfaceY;
+      if (s === null || s === void 0 || this.state !== "idle") return;
+      let x;
+      if (C4 && C4.stage !== "sink") x = C4.stage === "fly" ? C4.ex : h.ax ?? h.x;
+      else if (!C4 && h.y < s + 2 && (h.ay ?? h.y) < s + 2) x = h.x;
+      else return;
+      if (!Number.isFinite(x)) return;
+      const lv = this.ffx.levelAt(x) ?? s;
+      const m = ctx2.getTransform(), Z = Math.max(1, Math.round(Math.hypot(m.a, m.b)));
+      const X = Math.round(m.a * x + m.e), Y = Math.round(m.d * lv + m.f);
+      const a = (C4 ? 0.85 : 0.55) * (0.7 + 0.3 * Math.sin(this.t * 7));
+      const g = Math.max(2, Math.round(2.5 * Z)), dw = Math.max(2, Math.round(2 * Z));
+      ctx2.save();
+      ctx2.setTransform(1, 0, 0, 1, 0, 0);
+      ctx2.globalAlpha = a;
+      ctx2.fillStyle = "#0c3a52";
+      ctx2.fillRect(X - g - dw, Y, dw, 1);
+      ctx2.fillRect(X + g, Y, dw, 1);
+      ctx2.fillStyle = "#ffffff";
+      ctx2.fillRect(X - g - dw, Y - 1, dw, 1);
+      ctx2.fillRect(X + g, Y - 1, dw, 1);
+      ctx2.fillRect(X, Y - 2 - Math.floor(this.t * 4) % 2, 1, 1);
+      ctx2.restore();
     }
     // [fishui30] The flexing rod tip: a short graphite curve from the rod's tip to the bent tip (screen pixels).
     drawRodFlex(ctx2, rx2, ry2, tb) {
@@ -69038,7 +69586,7 @@ kmlmk..
       const T3 = clamp01(tension);
       const sag = (1 - T3) * Math.min(40, d * 0.18);
       const B2 = this.battle;
-      const amp = fight5 ? Math.max(0, T3 - 0.6) * 5 + (B2?.surging && !B2.stunned ? 0.8 : 0) + (B2?.stunned ? 0.7 : 0) + (this.ffx?.lineBuzz || 0) : 0;
+      const amp = fight5 ? Math.max(0, T3 - 0.6) * 5 + (B2?.surging && !B2.stunned ? 0.8 : 0) + (B2?.stunned ? 0.7 : 0) + (this.ffx?.lineBuzz || 0) : this.twitch * 1.4;
       const mx2 = (x0 + x1) / 2, my = (y0 + y1) / 2 + sag;
       const m = ctx2.getTransform();
       const Z = Math.max(1, Math.hypot(m.a, m.b));
@@ -69779,8 +70327,7 @@ kwwwwwwk.
     }
     const fr = drawFrame(ctx2, r.x + 14, r.y + 41, r.w - 28, 54, { style: sp.rarity === "legendary" ? "gold" : "wood" });
     ctx2.save();
-    ctx2.beginPath();
-    ctx2.rect(fr.x, fr.y, fr.w, fr.h);
+    pixelRectPath(ctx2, fr.x, fr.y, fr.w, fr.h, 4);
     ctx2.clip();
     const bg = pixelGradient(ctx2, 0, fr.y, 0, fr.y + fr.h, [[0, "#8ae0f0"], [1, "#2a8ab8"]], 4);
     ctx2.fillStyle = bg;
@@ -69797,8 +70344,7 @@ kwwwwwwk.
     for (const tr of traitList(rec).slice(0, 3)) {
       const w = measureText(tr.text) + 6;
       if (tx + w > r.x + r.w - 14) break;
-      ctx2.fillStyle = rgba("#2a1a10", 0.75);
-      ctx2.fillRect(tx, sy + 11, w, 10);
+      pixelRoundFill(ctx2, tx, sy + 11, w, 10, "pill", rgba("#2a1a10", 0.75));
       drawText(ctx2, tr.text, tx + 3, sy + 12, { color: tr.color });
       tx += w + 3;
     }

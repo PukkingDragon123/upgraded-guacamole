@@ -8,7 +8,7 @@ import { getUiIcon } from '../gfx/uiicons.js';
 import { getBigIcon } from '../gfx/bigicons.js';
 import { SPECIES, SPECIES_BY_ID } from '../fish/species.js';
 import { drawFishFit, fitScale } from './journal.js';
-import { aeroCached, aeroSurface, drawAeroFrame, drawAeroCoin, drawAeroBubble, drawAeroGlow, drawSparkle, fmtAero } from './aero.js';
+import { aeroCached, aeroSurface, drawAeroFrame, drawAeroCoin, drawAeroBubble, drawAeroGlow, drawSparkle, fmtAero, pixelRectPath } from './aero.js'; // [round35]
 import { makeCanvas, ctxOf } from '../core/canvas.js';
 
 function fmtAway(sec) {
@@ -99,7 +99,7 @@ export class WelcomePanel {
     const tank = { x: F.content.x + 6, y: F.content.y + 2, w: F.content.w - 12, h: 108 };
     ctx.drawImage(aeroCached(`wtank|${tank.w}|${tank.h}`, () => tankTex(tank.w, tank.h)), tank.x, tank.y);
     ctx.save();
-    ctx.beginPath(); ctx.rect(tank.x + 3, tank.y + 3, tank.w - 6, tank.h - 6); ctx.clip();
+    pixelRectPath(ctx, tank.x + 3, tank.y + 3, tank.w - 6, tank.h - 6, 9); ctx.clip(); // [round35] rounded clip
     // light shafts
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     for (let i = 0; i < 4; i++) {

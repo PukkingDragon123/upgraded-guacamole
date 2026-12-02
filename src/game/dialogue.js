@@ -327,7 +327,7 @@ export class Dialogue {
     const R = Math.round(14 * Math.min(1.5, k));
     this.panelRect = { x, y: yy, w, h };
     // [pixui30] pixel-art glass body: hard drop shadow, stepped corners, dark outline, light bevel, flat bands
-    AE.pixelShadow(ctx, x, yy, w, h, 2, 4, { n: 3, alpha: 0.5, color: '#041c40' });
+    AE.pixelShadow(ctx, x, yy, w, h, 2, 4, { r: R, alpha: 0.5, color: '#041c40' }); // [round35] round shadow
     AE.drawAeroSurface(ctx, x, yy, w, h, { tone: DLG_TONE, a: [0.96, 0.97], r: R, gloss: 0.32, glossH: Math.round(h * 0.34), rim: 1, glow: 0.4, streak: true, seed: 3 });
     // tiny square pixel bubbles drifting up inside the glass
     for (let i = 0; i < 9; i++) {
@@ -335,8 +335,7 @@ export class Dialogue {
       const bx = Math.round(x + 30 + ((i * 97) % (w - 60))), by = Math.round(yy + h - 6 - ph * (h - 12));
       const s2 = 1 + (i % 2);
       ctx.globalAlpha = a0 * (o.alpha ?? 1) * (ph < 0.15 || ph > 0.85 ? 0.25 : 0.5);
-      ctx.fillStyle = '#bff4ff'; ctx.fillRect(bx, by, s2 + 1, s2 + 1);
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by, 1, 1);
+      AE.pixelBubble(ctx, bx + 1, by + 1, s2 + 0.5, { glass: true, iris: false }); // [round35] round pixel bubbles
     }
     ctx.globalAlpha = a0 * (o.alpha ?? 1) * clamp01(this.t * 6);
     // portrait: a stepped pixel frame (square with notched corners), the portrait clipped to its stepped well
@@ -357,7 +356,7 @@ export class Dialogue {
       const th = Math.round(nfs * 1.15);
       const nw = Math.ceil(alagardWidth(this.name.toUpperCase(), nfs)) + 22;
       const ny = yy - Math.round(th * 0.55);
-      AE.pixelShadow(ctx, tx - 4, ny, nw, th, 1, 2, { n: 2, alpha: 0.45 });
+      AE.pixelShadow(ctx, tx - 4, ny, nw, th, 1, 2, { r: 'pill', alpha: 0.45 });
       AE.drawAeroSurface(ctx, tx - 4, ny, nw, th, { top: '#c8ffb0', mid: '#3fd06a', bot: '#1e9a48', edge: '#0a4a1e', r: 'pill', gloss: 0.5, glossH: Math.round(th * 0.4), rim: 1, glow: 0.3 });
       drawAlagard(ctx, this.name.toUpperCase(), tx + 7, ny + Math.round((th - nfs * 1.05) / 2), { size: nfs, color: '#ffffff', shadow: '#0c5a2a' });
     }
@@ -448,7 +447,7 @@ export class Dialogue {
       const tipX = side === 'left' ? Math.min(P.px - 2, ex + gap) : Math.max(P.px + 2, ex - gap);
       pixelTail(ctx, side, ty - tl, ty + tl, ex, tipX, clamp(P.py, ty - tl * 2, ty + tl * 2), fillC, inkC);
     }
-    AE.pixelShadow?.(ctx, bx, by, tw, th, 2, 2, { n: 2, alpha: 0.3 });
+    AE.pixelShadow?.(ctx, bx, by, tw, th, 2, 2, { r: Math.round(10 * Math.min(1.5, k)), alpha: 0.3 }); // [round35]
     AE.drawAeroSurface?.(ctx, bx, by, tw, th, { tone: 'frost', edge: inkC, r: Math.round(10 * Math.min(1.5, k)), gloss: 0.4, glossH: Math.round(th * 0.36), rim: 0.9, glow: 0.4 });
     // re-cover the seam where the tail meets the body
     ctx.fillStyle = fillC;
@@ -505,11 +504,11 @@ export class Dialogue {
       const look = picked ? { top: '#e4ffc8', mid: '#6ee04a', bot: '#2fa82a', edge: '#0e4a12', text: '#ffffff', shadow: '#0e4a12', glow: '#eaffb4', a: [1, 1] }
         : hov ? { top: '#ffffff', mid: '#a8f4ff', bot: '#3ec4ec', edge: '#0a3e74', text: '#0e3a66', shadow: '#ffffff', glow: '#ffffff', a: [1, 1] }
         : { top: '#f4feff', mid: '#c8f2ff', bot: '#6fd0f0', edge: '#1d5a8a', text: '#0e3a66', shadow: '#ffffff', glow: '#ffffff', a: [1, 1] };
-      AE.pixelShadow(ctx, x, yy, w, ph, 1, 3, { n: 2, alpha: 0.4, color: '#041e46' });
+      AE.pixelShadow(ctx, x, yy, w, ph, 1, 3, { r: 'pill', alpha: 0.4, color: '#041e46' });
       AE.drawAeroSurface(ctx, x, yy, w, ph, { tone: look, r: 'pill', gloss: 0.55, glossH: Math.round(ph * 0.38), rim: 1, glow: 0.4 });
-      // number badge: a small stepped square
+      // [round35] number badge: a round pixel bubble
       const br = Math.round(ph / 2 - 3), bcx = x + br + 4, bcy = Math.round(yy + ph / 2);
-      AE.drawAeroSurface(ctx, bcx - br, bcy - br, br * 2, br * 2, { top: '#9ff8ff', mid: '#3aa8e8', bot: '#1a6ac0', edge: '#06264e', r: 4, gloss: 0.4, glossH: br, rim: 1, glow: 0.2 });
+      AE.pixelBubble(ctx, bcx, bcy, br, { tone: 'aqua' });
       const nfs = fs >= 24 ? 20 : 16;
       drawAlagard(ctx, String(i + 1), bcx, bcy - Math.round(nfs * 0.55), { size: nfs, align: 'center', color: '#ffffff', shadow: '#0a4a8a' });
       drawAlagard(ctx, c.text, bcx + br + Math.round(6 * k), yy + Math.round(ph / 2) - Math.round(fs * 0.55), { size: fs, color: '#0e3a66', shadow: 'rgba(255,255,255,0.8)' });

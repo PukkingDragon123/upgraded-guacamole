@@ -17,7 +17,7 @@ import { drawText, measureText, faceOf } from '../gfx/font.js';
 import { shade, rgba, mix } from '../core/color.js';
 import { makeCanvas, ctxOf } from '../core/canvas.js';
 import { TAU } from '../core/math.js';
-import { drawAeroButton, drawGlossOrb, drawAeroSurface, drawAeroBar, pixelRectPath, pixelRect, pixelShadow, pixelHalo, notchOf, pixelGradient } from '../ui/aero.js';
+import { drawAeroButton, drawGlossOrb, drawAeroSurface, drawAeroBar, pixelRectPath, pixelRect, pixelShadow, pixelHalo, pixelGradient } from '../ui/aero.js';
 
 export const INK = '#0c3a52';
 export const INK_SOFT = '#3c6f88';
@@ -53,7 +53,7 @@ export function pill(ctx, x, y, w, h, o = {}) {
 export function glassCard(ctx, x, y, w, h, o = {}) {
   const r = o.r ?? 6;
   const [top, a0] = hexA(o.top || 'rgba(255,255,255,0.92)'), [bot, a1] = hexA(o.bottom || 'rgba(214,240,252,0.88)');
-  if (o.shadow !== false) pixelShadow(ctx, x, y, w, h, 1, 2, { n: notchOf(r, w, h), alpha: 0.16, color: '#083250' });
+  if (o.shadow !== false) pixelShadow(ctx, x, y, w, h, 1, 2, { r, alpha: 0.16, color: '#083250' });
   drawAeroSurface(ctx, x, y, w, h, { top, mid: mix(top, bot, 0.4), bot, a: [a0, a1], edge: o.edge ? hexA(o.edge)[0] : '#4a8eb8', r, gloss: o.gloss === false ? 0 : 0.4, glossH: Math.min(18, Math.round(h * 0.3)), rim: 0.9, glow: 0.25 });
 }
 
@@ -128,7 +128,7 @@ export function button(ui, ctx, x, y, w, h, label, o = {}) {
   const hov = !o.disabled && ui.hover(r);
   const down = hov && ui.inp?.down;
   drawAeroButton(ctx, x, y, w, h, { label, icon: o.icon || null, tone: o.tone || 'aqua', state: o.disabled ? 'disabled' : down ? 'down' : hov || o.active ? 'hover' : 'normal' });
-  if (o.active) pixelHalo(ctx, x, y, w, h, 2, '#ffffff', 0.95);
+  if (o.active) pixelHalo(ctx, x, y, w, h, 'pill', '#ffffff', 0.95); // [round35] hugs the pill
   if (hov && o.tip) ui.tip = o.tip;
   if (!o.disabled && ui.clicked(r)) { ui.game?.audio?.play(o.sound || 'ui_click'); return true; }
   if (o.disabled && ui.hover(r) && ui.inp?.pressed) { ui.inp.pressed = false; ui.game?.audio?.play('ui_error'); }

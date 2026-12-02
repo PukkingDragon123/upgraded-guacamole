@@ -15,7 +15,7 @@ import { getUiIcon } from '../gfx/uiicons.js';
 import { alagardReady, alagardBitmap, loadAlagard } from '../gfx/alagard.js';
 import * as NPC from '../gfx/npcs.js';
 import * as CHAR from '../gfx/character.js';
-import { aeroSurface, aeroCached, drawAeroGlow, drawAeroBubble, drawSparkle, drawAeroCoin, drawAeroBar, drawLeafSprig, drawAeroBadge, drawAeroButton, drawPixelBrackets, toneOf, AERO, pixelRectPath, pixelBubble } from './aero.js';
+import { aeroSurface, aeroCached, drawAeroGlow, drawAeroBubble, drawSparkle, drawAeroCoin, drawAeroBar, drawLeafSprig, drawAeroBadge, drawAeroButton, drawPixelBrackets, toneOf, AERO, pixelRectPath, pixelBubble, pixelRoundFill } from './aero.js';
 import { icon, pill, iconBudget, INK, INK_SOFT, OK } from './labkit.js';
 import { drawGem, drawHeaderWallet } from './gemui.js'; // [cur26] Byte Gems, [wallet32] header wallet
 import { drawAnimIcon, drawPadlock } from './labrows.js';
@@ -98,13 +98,13 @@ export function drawPortrait(ctx, id, cx, cy, r, t = 0, o = {}) {
 // a slim glossy progress bar on a light glass track
 function miniBar(ctx, x, y, w, h, k) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w);
-  // [pixui30] square pixel bar: dark track outline, flat green fill with a light top row
-  ctx.fillStyle = rgba('#0b4f8f', 0.55); ctx.fillRect(x, y, w, h + 1);
-  ctx.fillStyle = rgba('#cfeefc', 0.9); ctx.fillRect(x + 1, y + 1, w - 2, Math.max(1, h - 1));
+  // [round35] a pill pixel bar: dark capsule track outline, a pale well, a rounded green fill with a light top row
+  pixelRoundFill(ctx, x, y, w, h + 1, 'pill', rgba('#0b4f8f', 0.55));
+  pixelRoundFill(ctx, x + 1, y + 1, w - 2, Math.max(1, h - 1), 'pill', rgba('#cfeefc', 0.9));
   const fw = Math.round((w - 2) * clamp01(k));
   if (fw >= 1) {
-    ctx.fillStyle = '#4cbf2c'; ctx.fillRect(x + 1, y + 1, fw, Math.max(1, h - 1));
-    ctx.fillStyle = '#9cf060'; ctx.fillRect(x + 1, y + 1, fw, 1);
+    pixelRoundFill(ctx, x + 1, y + 1, Math.max(Math.min(w - 2, h), fw), Math.max(1, h - 1), 'pill', '#4cbf2c');
+    if (fw > h) { ctx.fillStyle = '#9cf060'; ctx.fillRect(x + 1 + Math.ceil(h / 2), y + 1, fw - h, 1); }
   }
 }
 
@@ -383,7 +383,7 @@ class QuestHud {
     drawText(ctx, 'Q', r.x + w - kb - 2, r.y + 5, { font: 'small', color: '#3c6f88' });
     if (ch) {
       const n = ch.quests.length, d = ch.quests.filter((q) => S.done[q.id]).length;
-      for (let i = 0; i < n; i++) { ctx.fillStyle = i < d ? '#4cc83a' : rgba('#0c3a52', 0.16); ctx.fillRect(r.x + 18 + i * 7, r.y + HH - 4, 5, 2); }
+      for (let i = 0; i < n; i++) pixelRoundFill(ctx, r.x + 18 + i * 7, r.y + HH - 5, 5, 3, 'pill', i < d ? '#4cc83a' : rgba('#0c3a52', 0.16)); // [round35] pill pips
     }
     let y = r.y + HH;
     this.rowRects = {};
@@ -647,9 +647,10 @@ export class QuestPanel {
       this.tabX = this.tabX == null ? this.tabSlot.x : this.tabX + (this.tabSlot.x - this.tabX) * k;
       this.tabW = this.tabW == null ? this.tabSlot.w : this.tabW + (this.tabSlot.w - this.tabW) * k;
       const ux = Math.round(this.tabX + 6), uw = Math.round(this.tabW - 12), uy = hb.y + 27;
-      ctx.fillStyle = '#1a5e12'; ctx.fillRect(ux - 1, uy - 1, uw + 2, 5);
-      ctx.fillStyle = '#ffd23a'; ctx.fillRect(ux, uy, uw, 3);
-      ctx.fillStyle = '#fff6c8'; ctx.fillRect(ux, uy, uw, 1);
+      // [round35] a rounded pill marker
+      pixelRoundFill(ctx, ux - 1, uy - 1, uw + 2, 5, 'pill', '#1a5e12');
+      pixelRoundFill(ctx, ux, uy, uw, 3, 'pill', '#ffd23a');
+      ctx.fillStyle = '#fff6c8'; ctx.fillRect(ux + 1, uy, uw - 2, 1);
       for (let i = 0; i < 3; i++) { const sx = ux + ((t * 40 + i * uw / 3) % uw); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(sx), uy, 2, 1); }
     }
     this.tabT = Math.min(1, (this.tabT ?? 1) + dt * 4.5);
@@ -827,10 +828,13 @@ export class QuestPanel {
     if (isDone) {
       // [questcine18] an inked rubber stamp (double pixel border, slightly worn) instead of a pill
       const lab = main ? 'DONE!' : 'CLAIMED', sw = measureText(lab, 'small') + 14;
-      ctx.save(); ctx.translate(r.x + r.w - 40, r.y + r.h - 14); ctx.rotate(-0.15);
-      ctx.fillStyle = rgba('#0e4a1e', 0.85); ctx.fillRect(-sw / 2, -8, sw, 16);
-      ctx.fillStyle = '#7ae65a'; ctx.fillRect(-sw / 2 + 1, -7, sw - 2, 1); ctx.fillRect(-sw / 2 + 1, 6, sw - 2, 1); ctx.fillRect(-sw / 2 + 1, -7, 1, 14); ctx.fillRect(sw / 2 - 2, -7, 1, 14);
-      ctx.fillStyle = rgba('#0e4a1e', 0.85); for (let k = 0; k < 4; k++) ctx.fillRect(-sw / 2 + 3 + ((k * 13 + q.id.length * 7) % (sw - 6)), k % 2 ? 6 : -7, 2, 1);
+      // [round35] a rounded double-ring stamp, upright on whole pixels (no rotation blur)
+      ctx.save(); ctx.translate(Math.round(r.x + r.w - 40 - sw / 2) + Math.round(sw / 2), r.y + r.h - 14);
+      const s0 = -Math.round(sw / 2);
+      pixelRoundFill(ctx, s0, -8, sw, 16, 6, rgba('#0e4a1e', 0.85));
+      pixelRoundFill(ctx, s0 + 1, -7, sw - 2, 14, 5, '#7ae65a');
+      pixelRoundFill(ctx, s0 + 2, -6, sw - 4, 12, 4, '#13561f');
+      ctx.fillStyle = rgba('#0e4a1e', 0.85); for (let k = 0; k < 3; k++) ctx.fillRect(s0 + 6 + ((k * 13 + q.id.length * 7) % Math.max(1, sw - 12)), k % 2 ? 6 : -7, 2, 1);
       drawText(ctx, lab, Math.round(-measureText(lab, 'small') / 2), -3, { font: 'small', color: '#e8ffd8', shadow: '#0e4a1e' });
       ctx.restore();
     } else if (ready) {
@@ -1131,8 +1135,9 @@ export class QuestPanel {
     for (let k = 0; k < n; k++) {
       const on = !!S.done[m.tiers[k].id], rd = book.isReady(m.tiers[k].id);
       const sx = r.x + 24 - (n * 7) / 2 + k * 7 + 3, sy = r.y + 50;
-      ctx.fillStyle = on ? '#ffc82a' : rd ? '#7adf4a' : rgba('#0c3a52', 0.2);
-      ctx.fillRect(sx - 2, sy, 5, 5); ctx.fillStyle = on ? '#fff6a0' : rgba('#ffffff', 0.5); ctx.fillRect(sx - 1, sy + 1, 2, 1);
+      // [round35] round pips: little pixel bubbles (gold done, green ready), a faint round dot otherwise
+      if (on || rd) pixelBubble(ctx, sx + 0.5, sy + 2.5, 2.5, { tint: on ? '#ffc82a' : '#7adf4a', iris: false });
+      else pixelRoundFill(ctx, sx - 2, sy, 5, 5, 'pill', rgba('#0c3a52', 0.2));
     }
     // texts
     const show = firstReady || q;

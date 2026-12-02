@@ -15,12 +15,17 @@
 // map onto the surface .. shelf travel and continue linearly (> 0) into the deep; scrollY (biome parallax) clamps at 0.
 // Outside the open ocean (aquarium, mini, travel) the camera is the old identity view (zoom 1, whole screen).
 //
-// API: shake, punch, flash, slowmo, timeScale, setScrollRange, scrollBy, scrollTo, focus, release, setLetterbox,
+// [feel35] Shake is smooth (layered sines, not per-frame white noise), eased (amplitude grows with trauma^1.5, so small
+// knocks stay subtle and big hits read), scaled to the screen (H / 540) and capped. rumble(amp, secs): a short
+// controller-like buzz (fine, fast, decaying) for bites / hook-sets / impacts. hitstop(secs): a near-freeze of the game
+// clock for a few frames on impacts (game.js snaps its time scale while it runs). Reduced motion: shake x0.3, no
+// rumble, punch x0.3, flash x0.3, hit-stops kept short.
+// API: shake, rumble, hitstop, punch, flash, slowmo, timeScale, setScrollRange, scrollBy, scrollTo, focus, release, setLetterbox,
 // update, xform() -> [zoom, ox, oy] (screen = world * zoom + o), view() -> {x0, y0, x1, y1, z}, worldToScreen,
 // screenToWorld, apply(ctx), reset(ctx), drawBars, drawFlash, surfaceK(); fields z (current zoom), cx/cy (centre),
 // scrollY (old-style scroll value, for parallax), open (zoomed ocean view active).
 
-import { clamp, damp, lerp } from '../core/math.js';
+import { clamp, clamp01, damp, lerp } from '../core/math.js';
 
 // [phase9:scale] zoomed back out: ~2x by default (scenery stays pixel-exact at the 2x hi-res pass), 1.5x .. 3.5x range
 export const ZOOM = { min: 1.5, max: 3.5, def: 2 };
@@ -33,7 +38,7 @@ const SURF_AT = 0.66;
 export class Camera {
   constructor(game) {
     this.game = game;
-    this.trauma = 0;
+    this.trauma = 0; this.shT = 0; this.rumA = 0; this.rumT = 0; this.rumMax = 1; this.stopT = 0; // [feel35]
     this.zoom = 1; this.zoomTarget = 1; this.zx = 0; this.zy = 0; this.zoomT = 0; // punch
     this.flashA = 0; this.flashColor = '#ffffff';
     this.slowT = 0; this.slowScale = 1;
@@ -69,6 +74,18 @@ export class Camera {
     this.trauma = Math.min(10, this.trauma + n);
   }
 
+  // [feel35] a short controller-like rumble: amp in logical px at 960x540 (scaled to the screen), secs long
+  rumble(amp = 1.5, secs = 0.18) {
+    if (this.game.state.settings.reducedMotion) return;
+    if (amp >= this.rumA * clamp01(this.rumT / Math.max(0.01, this.rumMax))) { this.rumA = amp; this.rumT = this.rumMax = secs; }
+  }
+
+  // [feel35] hit-stop: the game clock nearly stops for `secs` of real time (impacts read as weight)
+  hitstop(secs = 0.06) {
+    if (this.game.state.settings.reducedMotion) secs = Math.min(secs, 0.04);
+    this.stopT = Math.max(this.stopT, Math.min(0.2, secs));
+  }
+
   punch(x, y, amount = 0.12, time = 0.6) {
     if (this.game.state.settings.reducedMotion) amount *= 0.3;
     this.zx = x; this.zy = y;
@@ -86,7 +103,7 @@ export class Camera {
     this.slowT = time;
   }
 
-  timeScale() { return this.slowT > 0 ? this.slowScale : 1; }
+  timeScale() { return this.stopT > 0 ? 0.04 : this.slowT > 0 ? this.slowScale : 1; }
 
   // ---- zoom setting
   baseZoom() {
@@ -227,9 +244,22 @@ export class Camera {
   step(dt) {
     const g = this.game;
     this.trauma = Math.max(0, this.trauma - dt * 18);
-    const s = this.trauma;
-    this.ox = Math.round((Math.random() * 2 - 1) * s * 0.6);
-    this.oy = Math.round((Math.random() * 2 - 1) * s * 0.6);
+    // [feel35] smooth, eased, screen-scaled shake + rumble (was white noise of +-0.6 px per trauma point)
+    const SS = Math.max(0.5, this.H / 540), tr = this.trauma / 10, t = (this.shT += dt);
+    let ax = 0, ay = 0;
+    if (tr > 0.002) {
+      const a = Math.min(6, 6 * Math.pow(tr, 1.5)) * SS;
+      ax += a * (Math.sin(t * 47) * 0.6 + Math.sin(t * 29 + 1.7) * 0.4);
+      ay += a * (Math.sin(t * 53 + 0.6) * 0.55 + Math.sin(t * 31 + 4.1) * 0.45);
+    }
+    this.stopT = Math.max(0, this.stopT - dt);
+    if (this.rumT > 0) {
+      this.rumT = Math.max(0, this.rumT - dt);
+      const k = this.rumA * SS * (this.rumT / this.rumMax);
+      ax += k * Math.sin(t * 190); ay += k * 0.7 * Math.sin(t * 157 + 1);
+    }
+    this.ox = Math.round(ax);
+    this.oy = Math.round(ay);
     this.zoomT = Math.max(0, this.zoomT - dt);
     if (this.zoomT <= 0) this.zoomTarget = 1;
     this.zoom = damp(this.zoom, this.zoomTarget, this.zoomTarget > this.zoom ? 14 : 5, dt);
@@ -315,7 +345,7 @@ export class Camera {
     const boat = g.boat, hook = g.fishing?.hook, cur = g.world?.cursor;
     let sub = null;
     if (boat?.dragging) sub = { x: boat.x, y: boat.y - 16, vx: boat.vx || 0, vy: 0 };
-    else if (hook?.visible && cur?.inWorld && inp?.inside) sub = { x: hook.x, y: hook.y, vx: (inp.vx || 0) / z, vy: (inp.vy || 0) / z };
+    else if (hook?.visible && cur?.inWorld && inp?.inside) sub = { x: hook.ax ?? hook.x, y: hook.ay ?? hook.y, vx: (inp.vx || 0) / z, vy: (inp.vy || 0) / z }; // [feel35] the aim, not a lure in flight
     this.tx = clamp(this.tx, b.x0, b.x1); this.ty = clamp(this.ty, b.y0, b.y1);
     this.cx = damp(this.cx, this.tx, 5, dt);
     { const ny = damp(this.cy, this.ty, 5, dt), vmax = 1500 * dt; this.cy += clamp(ny - this.cy, -vmax, vmax); } // dives glide

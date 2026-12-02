@@ -19,6 +19,7 @@ import { makeCanvas } from '../core/canvas.js';
 import { drawText, measureText, registerInlineIcon } from '../gfx/font.js';
 import { icon3d, icon3dFrame } from '../gfx/icons3d.js'; // [vicons30] voxel currency icons
 import { GEM_NAME, gems, canSpendGems } from '../game/gems.js';
+import { pixelRectPath } from './aero.js'; // [round35] rounded plates
 
 const R = Math.round;
 
@@ -217,11 +218,15 @@ const BTN_TONES = {
   disabled: { ink: '#3a3450', top: '#9a94b0', body: '#7c7694', bot: '#5e5874', hi: '#b8b2cc', text: '#e4e0ee', shadow: '#3a3450' },
 };
 
-// stepped-corner pixel plate: ink outline, top light band, bottom shade band, broken highlight line (hand-drawn feel)
+// [round35] ROUNDED pixel plate (was stepped): ink outline, top light band, bottom shade band and a broken highlight
+// line, all clipped to a rounded pixel path (quarter pixel circles; works at half-pixel art units on the 2x layer)
 export function pixelPlate(ctx, x, y, w, h, p, c) {
   x = snap(x); y = snap(y); w = snap(w); h = snap(h);
+  const Rr = Math.max(3, Math.round(Math.min(w, h) * 0.34));
   ctx.fillStyle = c.ink;
-  ctx.fillRect(x + p, y, w - 2 * p, h); ctx.fillRect(x, y + p, w, h - 2 * p);
+  pixelRectPath(ctx, x, y, w, h, Rr); ctx.fill();
+  ctx.save();
+  pixelRectPath(ctx, x + p, y + p, w - 2 * p, h - 2 * p, Math.max(2, Rr - Math.ceil(p))); ctx.clip();
   ctx.fillStyle = c.body;
   ctx.fillRect(x + p, y + p, w - 2 * p, h - 2 * p);
   ctx.fillStyle = c.top;
@@ -230,11 +235,12 @@ export function pixelPlate(ctx, x, y, w, h, p, c) {
   ctx.fillRect(x + p, y + h - 2 * p - p, w - 2 * p, 2 * p);
   if (c.hi) {
     ctx.fillStyle = c.hi;
-    const L = w - 4 * p;
-    ctx.fillRect(x + 2 * p, y + p, snap(L * 0.55), p);
-    ctx.fillRect(snap(x + 2 * p + L * 0.55 + 2 * p), y + p, snap(L * 0.18), p);
-    ctx.fillRect(x + p, y + 2 * p, p, p);
+    const L = w - 2 * Rr;
+    ctx.fillRect(snap(x + Rr * 0.7), y + p, snap(L * 0.55), p);
+    ctx.fillRect(snap(x + Rr * 0.7 + L * 0.55 + 2 * p), y + p, snap(L * 0.18), p);
+    ctx.fillRect(x + 2 * p, snap(y + Rr * 0.6), p, p);
   }
+  ctx.restore();
 }
 
 export function drawGemButton(ctx, x, y, w, h, o = {}) {
@@ -243,7 +249,7 @@ export function drawGemButton(ctx, x, y, w, h, o = {}) {
   const dy = st === 'down' ? p : 0;
   // drop shadow (1 art px, offset down)
   ctx.fillStyle = 'rgba(20,6,40,0.35)';
-  ctx.fillRect(snap(x + p), snap(y + h), snap(w - 2 * p), p);
+  ctx.fillRect(snap(x + h * 0.3), snap(y + h), snap(w - h * 0.6), p); // [round35] tucked under the round ends
   pixelPlate(ctx, x, y + dy, w, h - (st === 'down' ? p : 0), p, c);
   const font = h >= 24 ? 'big' : h >= 18 ? 'normal' : 'small';
   const cap = font === 'big' ? 9 : font === 'normal' ? 7 : 5;
@@ -293,7 +299,7 @@ export function drawEggChip(ctx, r, o = {}) {
   const p = r.h >= 26 ? 2 : 1.5;
   const lift = o.hover ? p : 0;
   const y = r.y - lift;
-  ctx.fillStyle = 'rgba(4,22,44,0.3)'; ctx.fillRect(snap(r.x + p), snap(r.y + r.h), snap(r.w - 2 * p), p);
+  ctx.fillStyle = 'rgba(4,22,44,0.3)'; ctx.fillRect(snap(r.x + r.h * 0.3), snap(r.y + r.h), snap(r.w - r.h * 0.6), p); // [round35]
   pixelPlate(ctx, r.x, y, r.w, r.h, p, { ink: '#3a2a1a', top: '#fff4d8', body: '#ffe6b4', bot: '#e8c48a', hi: '#ffffff' });
   // the egg (pixel oval with speckles, wobbling as it gets close to hatching)
   const ep = Math.max(1, snap(r.h / 9));
