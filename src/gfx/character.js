@@ -17,7 +17,8 @@
 //   talk 0..1 opens the mouth (NPC chatter), mood 'happy'|'sad'|'surprised'|'angry'|'love'|'excited' tweaks the face,
 //   blink: true holds the eyes shut (one hand-drawn line).
 //   rod: false hides the rod; rodLook {kind, shaft, grip, reel, tip, glow} or a Lab rod id overrides the 'auto' rod skin.
-//   trail: false suppresses the trail effect (thumbnails).
+//   trail: false suppresses the trail effect (thumbnails). hideBackFace: true = the face features on the far side of
+//   the bubble are not drawn through it (back views: the title menu). [menu35]
 // Look (state.character): {tint, eyes, mouth, hat, hair, top, bottom, gloves, shoes, back, face, trail, emote, rod,
 //   boat (legacy hull hex), labRod (Lab rod id shown by the 'auto' rod skin)}. normalizeLook() migrates old
 //   fish-person looks ({skin, outfit, boots, acc, ...}) safely.
@@ -2082,7 +2083,7 @@ export function drawCharacter(ctx, x, y, o = {}) {
     ctx.drawImage(fr.glow, X, Y);
     ctx.globalCompositeOperation = prev; ctx.globalAlpha = pa;
   }
-  drawFaceLayer(ctx, fr.face, X, Y, { id: o.id ?? 'main', eyes: look.eyes, mouth: look.mouth, faceAcc: look.face, p: fr.p, lookAt: o.lookAt, talk: o.talk, mood: o.mood, blink: o.blink, t, sx });
+  drawFaceLayer(ctx, fr.face, X, Y, { id: o.id ?? 'main', eyes: look.eyes, mouth: look.mouth, faceAcc: look.face, p: fr.p, lookAt: o.lookAt, talk: o.talk, mood: o.mood, blink: o.blink, t, sx, opaque: !!o.hideBackFace }); // [menu35] hideBackFace: no face showing through the bubble from behind
   const A = fr.anchors;
   const ax = (a) => [Math.round(x + a[0]), Math.round(y + a[1])];
   if (pose === 'hold' && o.fish?.compiled) {

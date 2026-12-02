@@ -41,7 +41,7 @@ const hexLin = (h) => { const v = parseInt(h.replace('#', ''), 16); return [((v 
 
 // ------------------------------------------------------------------------------------------------ layout
 // World units = boat voxels. The boat sits at the origin with its bow toward the horizon (-Z), a little to the right.
-const BOAT_YAW = 1.36;                          // model +X (stern -> bow) -> world (cos, 0, -sin)
+const BOAT_YAW = 1.5708;                          // model +X (stern -> bow) -> world (cos, 0, -sin)
 const ISLAND_AT = [1150, 0, -5200];             // the (OS)cean hills on the horizon (right of centre)
 const ISLAND2_AT = [-3900, 0, -8600];           // a far one on the left
 const BOBBER = [118, 0, -128];                   // where the line lands
@@ -79,6 +79,34 @@ function gullModel(phase) {
     }
   }
   return m;
+}
+
+// ------------------------------------------------------------------------------------------------ back-view poses
+// The angler seen from BEHIND: both hands on the rod (right hand on the grip near the middle, left on the fore grip),
+// the rod pointing out ahead toward the horizon. menuwait = line out, waiting (gentle sway); menureel = cranking the
+// reel; menucast = the rod swings back over the shoulder, then whips forward (the bobber leaves at frame 5).
+const ROD_YAW = -52, RP = 48;               // the rod leans out to the right of the helmet and up toward the horizon
+const HR = (dy = 0, dz = 0) => [-8.2, 9.6 + dy, 5.6 + dz]; // the right hand on the grip, out to the side
+if (typeof CHAR.registerPose === 'function') {
+  CHAR.registerPose('menuwait', { n: 8, dur: 3.6, loop: true, fn: (u) => {
+    const b = Math.sin(u * TAU), c = Math.sin(u * TAU * 2 + 1);
+    return { noRod: false, off: [0, -0.12 + 0.12 * c, 0], spine: [4 + b, 2 * b, 0], neck: [3 + c, 5 * b, 0], handR: HR(0.25 * c), handL: 'fore',
+      rod: { pitch: RP + 3 * b, yaw: ROD_YAW, bend: 0.16 + 0.07 * c }, knL: [4 + c, 0, 0], knR: [4 + c, 0, 0], hipL: [0, 0, 5], hipR: [0, 0, -5] };
+  } });
+  CHAR.registerPose('menureel', { n: 8, dur: 0.6, loop: true, fn: (u, i) => {
+    const c = Math.sin(u * TAU);
+    return { noRod: false, off: [0, -0.2 + 0.2 * c, 0], spine: [7, 0, 0], neck: [2, 0, 0], handR: HR(0.2, 0.4), handL: 'knob', rod: { pitch: RP - 8, yaw: ROD_YAW, crank: i, bend: 0.32 }, knL: [6, 0, 0], knR: [6, 0, 0], hipL: [0, 0, 5], hipR: [0, 0, -5] };
+  } });
+  const K = [
+    { r: RP, h: HR(), sp: 3, b: 0.12 }, { r: 92, h: HR(3.6, -1.8), sp: -4, b: 0 }, { r: 130, h: HR(6.6, -4.6), sp: -9, b: -0.1 },
+    { r: 154, h: HR(7.6, -6.6), sp: -11, b: -0.28 }, { r: 80, h: HR(5.2, 0.2), sp: 7, b: -0.42 }, { r: 34, h: HR(1.2, 2), sp: 12, b: 0.32 },
+    { r: 38, h: HR(0.6, 1.6), sp: 9, b: 0.18 }, { r: RP - 4, h: HR(0, 0.6), sp: 5, b: 0.14 },
+  ];
+  CHAR.registerPose('menucast', { n: 8, dur: 0.8, loop: false, fn: (u, i) => {
+    const k = K[i];
+    return { noRod: false, spine: [k.sp, 0, 0], neck: [-k.sp * 0.5, 0, 0], handR: k.h, handL: 'fore', rod: { pitch: k.r, yaw: ROD_YAW, bend: k.b },
+      hipL: [i >= 4 ? -10 : 4, 0, 5], hipR: [i >= 4 ? 6 : -6, 0, -5], knL: [i >= 4 ? 10 : 2, 0, 0], knR: [i >= 4 ? 6 : 10, 0, 0] };
+  } });
 }
 
 // ================================================================================================= MenuScene
@@ -233,7 +261,7 @@ export class MenuScene {
     const s = this.anglerLevel();
     let done = true;
     try {
-      done = CHAR.warmCharacter(this.look, { poses: ['cast', 'reel'], scale: s, yaw: this.cfg.yaw, ms: 8 });
+      done = CHAR.warmCharacter(this.look, { poses: ['menuwait', 'menucast', 'menureel'], scale: s, yaw: this.cfg.yaw, ms: 8 });
     } catch (e) { done = true; }
     return !done && this.warmN < 400 ? 'again' : undefined;
   }
@@ -301,9 +329,9 @@ export class MenuScene {
   // waiting = the end of the cast held (rod out over the water); reel the bobber in; cast again
   anglerPose(t) {
     const c = ((t % CAST.period) + CAST.period) % CAST.period;
-    if (c >= CAST.reel && c < CAST.cast) return { pose: 'reel', pt: c - CAST.reel, c };
-    if (c >= CAST.cast && c < CAST.cast + 0.75) return { pose: 'cast', pt: c - CAST.cast, c };
-    return { pose: 'cast', pt: 5, c };
+    if (c >= CAST.reel && c < CAST.cast) return { pose: 'menureel', pt: c - CAST.reel, c };
+    if (c >= CAST.cast && c < CAST.cast + 0.8) return { pose: 'menucast', pt: c - CAST.cast, c };
+    return { pose: 'menuwait', pt: t, c };
   }
   bobberPos(t) {
     const c = ((t % CAST.period) + CAST.period) % CAST.period;
@@ -507,7 +535,7 @@ export class MenuScene {
     const { pose, pt } = this.anglerPose(t);
     const cx = Math.round(cw * 0.5), fy = ch - Math.round(6 * s);
     let A = null;
-    try { A = CHAR.drawCharacter(L, cx, fy, { pose, t: pt, yaw: this.cfg.yaw, scale: s, look: this.look, shadow: false, id: 'menu' }); } catch (e) { A = null; }
+    try { A = CHAR.drawCharacter(L, cx, fy, { pose, t: pt, yaw: this.cfg.yaw, scale: s, look: this.look, shadow: false, id: 'menu', hideBackFace: true }); } catch (e) { A = null; }
     // on-screen size follows the camera (the sprite is built at the resting shot's size: ratio ~1 there)
     const ppu = E.ppu(pr[2]);
     const r = ppu / 3.2 / s;

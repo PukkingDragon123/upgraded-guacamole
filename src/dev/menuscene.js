@@ -7,7 +7,29 @@ import { createMenuScene } from '../game/menuscene.js';
 import { drawFishTitle, warmFishTitle } from '../gfx/fishtitle.js';
 import { DEFAULT_CHARACTER } from '../gfx/character.js';
 
+import * as CHAR from '../gfx/character.js';
+import { setCharacterBudget } from '../gfx/character.js';
+
+// ?posetest=1&yaw=180&scale=2.5: the back-view poses (menuwait / menucast frames / menureel) on a plain sea colour
+function poseTest(params) {
+  setCharacterBudget(1e9);
+  const cv = document.getElementById('screen');
+  cv.width = 1920; cv.height = 1080; cv.style.width = '1920px'; cv.style.height = '1080px';
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#3a8fd8'; g.fillRect(0, 0, 1920, 1080);
+  const yaw = Number(params.get('yaw') || 180), s = Number(params.get('scale') || 2.5);
+  const list = [['menuwait', 0], ['menuwait', 1.8], ['menureel', 0.1], ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ['menucast', i * 0.8 / 7 + 0.01])];
+  list.forEach(([pose, t], i) => {
+    const x = 120 + (i % 6) * 300, y = 470 + Math.floor(i / 6) * 500;
+    const A = CHAR.drawCharacter(g, x, y, { pose, t, yaw, scale: s, look: CHAR.DEFAULT_CHARACTER, hideBackFace: true, id: 'pt' + i });
+    if (A?.rodTip) { g.fillStyle = '#ff0'; g.fillRect(A.rodTip[0] - 2, A.rodTip[1] - 2, 4, 4); }
+  });
+  window.__ms = { ready: true };
+}
+
 export function run(params) {
+  if (params.get('posetest')) { poseTest(params); return; }
   const W = Number(params.get('w') || 960), H = Number(params.get('h') || 540), zk = Number(params.get('zk') || 2);
   const cv = document.getElementById('screen');
   cv.width = W * zk; cv.height = H * zk;
