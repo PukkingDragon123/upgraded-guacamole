@@ -32454,7 +32454,7 @@ kmlmk..
       ctx2.globalCompositeOperation = prev;
       ctx2.globalAlpha = pa;
     }
-    drawFaceLayer(ctx2, fr.face, X, Y, { id: o.id ?? "main", eyes: look.eyes, mouth: look.mouth, faceAcc: look.face, p: fr.p, lookAt: o.lookAt, talk: o.talk, mood: o.mood, blink: o.blink, t, sx });
+    drawFaceLayer(ctx2, fr.face, X, Y, { id: o.id ?? "main", eyes: look.eyes, mouth: look.mouth, faceAcc: look.face, p: fr.p, lookAt: o.lookAt, talk: o.talk, mood: o.mood, blink: o.blink, t, sx, opaque: !!o.hideBackFace });
     const A2 = fr.anchors;
     const ax = (a) => [Math.round(x + a[0]), Math.round(y + a[1])];
     if (pose2 === "hold" && o.fish?.compiled) {

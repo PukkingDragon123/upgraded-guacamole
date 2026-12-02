@@ -41,22 +41,22 @@ const hexLin = (h) => { const v = parseInt(h.replace('#', ''), 16); return [((v 
 
 // ------------------------------------------------------------------------------------------------ layout
 // World units = boat voxels. The boat sits at the origin with its bow toward the horizon (-Z), a little to the right.
-const BOAT_YAW = 1.5708;                          // model +X (stern -> bow) -> world (cos, 0, -sin)
+const BOAT_YAW = 1.92;                          // model +X (stern -> bow) -> world (cos, 0, -sin)
 const ISLAND_AT = [1150, 0, -5200];             // the (OS)cean hills on the horizon (right of centre)
 const ISLAND2_AT = [-3900, 0, -8600];           // a far one on the left
-const BOBBER = [118, 0, -128];                   // where the line lands
-const GROUPER_AT = [-24, 1.2, -44];             // Bubbles floats off the port bow
+const BOBBER = [52, 0, -170];                   // where the line lands
+const GROUPER_AT = [-40, 1, -62];             // Bubbles floats off the port bow
 const GROUPER_WU = 5.5;                         // world units per grouper model unit
-const SPRITE_YAW = 215;
+const SPRITE_YAW = 180;
 const MENU_SUN = norm3([-0.62, 0.62, -0.48]);  // high front-left: the sun's glitter stays off the near water
-const STAND_GUESS = [0, 8, 0];                         // the angler seen from behind, a little of the right cheek
+const STAND_GUESS = [0, 8, 0];
 const CAST = { period: 15, reel: 11.2, cast: 12.6, land: 13.5 }; // the recast cycle (scene seconds)
 const JUMP_IDS = ['honk', 'koi', 'parrot', 'betta', 'gourami', 'zebrafish', 'puffer'];
 
 // Camera rows [eye x, y, z, target x, y, z, fov]
-const CAM_OPEN = [-62, 18, 250, -30, 30, -300, 44];   // low and further back (the opening push-in starts here)
-const CAM_REST = [-58, 27, 112, 14, 9, -160, 38];    // behind the stern, over the angler's left shoulder
-const CAM_DIVE = [86, 18, -78, 118, -1, -128, 44];    // 'dive' swoop end: down at the bobber (Continue)
+const CAM_OPEN = [-30, 15, 200, -40, 30, -300, 44];   // low and further back (the opening push-in starts here)
+const CAM_REST = [-12, 24, 84, -30, 18, -200, 38];    // behind the stern, over the angler's left shoulder
+const CAM_DIVE = [36, 18, -112, 52, -1, -170, 44];    // 'dive' swoop end: down at the bobber (Continue)
 const CAM_SKY = [30, 150, -520, 120, 210, -2600, 50]; // 'sky' swoop end: over the boat toward the horizon (New Game)
 
 // ------------------------------------------------------------------------------------------------ small models
@@ -104,7 +104,7 @@ if (typeof CHAR.registerPose === 'function') {
   ];
   CHAR.registerPose('menucast', { n: 8, dur: 0.8, loop: false, fn: (u, i) => {
     const k = K[i];
-    return { noRod: false, spine: [k.sp, 0, 0], neck: [-k.sp * 0.5, 0, 0], handR: k.h, handL: 'fore', rod: { pitch: k.r, yaw: ROD_YAW, bend: k.b },
+    return { noRod: false, spine: [k.sp, 0, 0], neck: [-k.sp * 0.5, 0, 0], handR: k.h, handL: 'fore', rod: { pitch: k.r, yaw: k.r > 90 ? -ROD_YAW : ROD_YAW, bend: k.b }, // back over the RIGHT shoulder
       hipL: [i >= 4 ? -10 : 4, 0, 5], hipR: [i >= 4 ? 6 : -6, 0, -5], knL: [i >= 4 ? 10 : 2, 0, 0], knR: [i >= 4 ? 6 : 10, 0, 0] };
   } });
 }
@@ -122,7 +122,7 @@ export class MenuScene {
     this.rng = new RNG(35);
     // shot config (dev pages / key art may override: o.dev = {yaw, rest, bobber, sun, grouper})
     const D = o.dev || {};
-    this.cfg = { yaw: D.yaw ?? SPRITE_YAW, rest: D.rest || CAM_REST, bobber: D.bobber || BOBBER, sun: D.sun ? norm3(D.sun) : MENU_SUN, grouper: D.grouper || GROUPER_AT };
+    this.cfg = { yaw: D.yaw ?? SPRITE_YAW, rest: D.rest || CAM_REST, bobber: D.bobber || BOBBER, sun: D.sun ? norm3(D.sun) : MENU_SUN, grouper: D.grouper || GROUPER_AT, leap: D.leap || [[-58, -1, -235], [-20, -1, -228], 19] };
     this.resize(o.W || 960, o.H || 540);
     this.tasks = this.buildTasks();
     this.total = this.tasks.length;
@@ -305,8 +305,14 @@ export class MenuScene {
 
   // ---------------------------------------------------------------------------------- the world in time
   swell(x, z, t) {
-    try { return swellAt(x, z, t, SWELLS.calm); } catch (e) { return { h: Math.sin(t * 1.6) * 0.5, dx: 0, dz: 0 }; }
+    const f = (q) => { try { return swellAt(x, z, q, SWELLS.calm); } catch (e) { return { h: Math.sin(q * 1.6) * 0.5, dx: 0, dz: 0 }; } };
+    if (!this.L) return f(t);
+    // seamless loop: blend the swell with itself one loop earlier (equal at t = 0 and t = L)
+    const u = t / this.L, a = f(t), b = f(t - this.L);
+    return { h: lerp(a.h, b.h, u), dx: lerp(a.dx, b.dx, u), dz: lerp(a.dz, b.dz, u) };
   }
+  // an angular speed (rad/s) rounded to whole cycles per loop while rendering a loop
+  wq(w) { return this.L ? (TAU * Math.max(1, Math.round((w * this.L) / TAU))) / this.L : w; }
   seaColours() {
     if (this.seaCol) return this.seaCol;
     let P = null;
@@ -320,14 +326,15 @@ export class MenuScene {
 
   boatMatrix(t) {
     const s0 = this.swell(0, 0, t), sx = this.swell(10, 0, t), sz = this.swell(0, 10, t);
-    const roll = Math.atan2(sx.h - s0.h, 10) * 0.9 + Math.sin(t * 1.1) * 0.022;
-    const pitch = -Math.atan2(sz.h - s0.h, 10) * 0.9 + Math.sin(t * 0.8 + 1) * 0.012;
+    const roll = Math.atan2(sx.h - s0.h, 10) * 0.9 + Math.sin(t * this.wq(1.1)) * 0.022;
+    const pitch = -Math.atan2(sz.h - s0.h, 10) * 0.9 + Math.sin(t * this.wq(0.8) + 1) * 0.012;
     return M4.model([s0.dx * 0.4, s0.h * 0.7 - 0.6, s0.dz * 0.4], { yaw: BOAT_YAW, roll: pitch, pitch: roll });
   }
 
   // the recast cycle: 'idle' with the line out; reel the bobber in; 'cast' it out again
   // waiting = the end of the cast held (rod out over the water); reel the bobber in; cast again
   anglerPose(t) {
+    if (this.L) return { pose: 'menuwait', pt: t, c: 0 }; // loops: the line stays out (menuwait lasts 3.6 s)
     const c = ((t % CAST.period) + CAST.period) % CAST.period;
     if (c >= CAST.reel && c < CAST.cast) return { pose: 'menureel', pt: c - CAST.reel, c };
     if (c >= CAST.cast && c < CAST.cast + 0.8) return { pose: 'menucast', pt: c - CAST.cast, c };
@@ -337,7 +344,8 @@ export class MenuScene {
     const c = ((t % CAST.period) + CAST.period) % CAST.period;
     const rod = this.rodTip || [6, 22, 0];
     const sw = this.swell(this.cfg.bobber[0], this.cfg.bobber[2], t);
-    const rest = [this.cfg.bobber[0] + sw.dx * 0.4, sw.h * 0.8 + Math.sin(t * 3) * 0.2, this.cfg.bobber[2] + sw.dz * 0.4];
+    const rest = [this.cfg.bobber[0] + sw.dx * 0.4, sw.h * 0.8 + Math.sin(t * this.wq(3)) * 0.25, this.cfg.bobber[2] + sw.dz * 0.4];
+    if (this.L) { rest[1] -= Math.max(0, Math.sin(t * this.wq(1.75))) ** 6 * 0.9; return rest; } // a little nibble dip per loop
     // a nibble now and then: the bobber dips twice
     const nib = c > 6.2 && c < 7.4 ? Math.max(0, Math.sin((c - 6.2) * 11)) * 1.4 * (1 - (c - 6.2) / 1.2) : 0;
     rest[1] -= nib;
@@ -354,12 +362,13 @@ export class MenuScene {
     if (c < CAST.land) {
       const k = clamp01((c - CAST.cast - 0.35) / (CAST.land - CAST.cast - 0.35));
       const p = mix3(rod, rest, ease.outQuad(k));
-      p[1] += Math.sin(k * Math.PI) * 26;
+      p[1] += Math.sin(k * Math.PI) * 42;
       return p;
     }
     return rest;
   }
   splashTimes(t) {
+    if (this.L) return [];
     // the bobber landing + the nibble dips
     const c = ((t % CAST.period) + CAST.period) % CAST.period, base = t - c;
     return [base + CAST.land, base - CAST.period + CAST.land, base + 6.25, base + 6.82].filter((s) => t >= s && t - s < 1.6);
@@ -376,6 +385,13 @@ export class MenuScene {
 
   // the camera for scene time t
   camera(t, o = {}) {
+    if (this.L) {
+      // a loop: a slow drift sideways and back with a breath of push-in, ending where it started
+      const r = this.cfg.rest, a = (TAU * t) / this.L, d = o.drift ?? 1;
+      const eye = [r[0] + Math.sin(a) * 2.4 * d, r[1] + Math.sin(a * 2) * 0.35 * d, r[2] - (1 - Math.cos(a)) * 1.6 * d];
+      const target = [r[3] + Math.sin(a) * 1.6 * d, r[4] + Math.sin(a + 1) * 0.4 * d, r[5]];
+      return { eye, target, fov: r[6], roll: Math.sin(a) * 0.35 * d * DEG, near: 1.5, far: 42000 };
+    }
     const k0 = ease.inOutCubic(clamp01(t / 7.5)); // the opening push-in
     const row = CAM_OPEN.map((v, i) => lerp(v, this.cfg.rest[i], k0));
     let eye = row.slice(0, 3), target = row.slice(3, 6), fov = row[6];
@@ -392,7 +408,7 @@ export class MenuScene {
       const end = sky ? CAM_SKY : CAM_DIVE;
       const e = ease.inOutCubic(sk);
       // crane up over the angler's shoulder, then on: to the horizon (sky) or down onto the bobber (dive)
-      const mid = sky ? [6, 62, -10] : [10, 44, 40];
+      const mid = sky ? [6, 62, -10] : [6, 44, 20];
       const a = mix3(eye, mid, e), b = mix3(mid, end.slice(0, 3), e);
       eye = mix3(a, b, e);
       target = mix3(target, end.slice(3, 6), sky ? ease.inOutQuad(sk) : e);
@@ -406,6 +422,7 @@ export class MenuScene {
   // ---------------------------------------------------------------------------------- draw
   render(ctx, t, o = {}) {
     if (!this.ready) return false;
+    this.L = o.loop || 0;
     if (!this.E) { this.drawFlat(ctx, t); return true; }
     const E = this.E;
     const cam = (this.cam = this.camera(t, o));
@@ -421,30 +438,30 @@ export class MenuScene {
       for (const tb of P.turbines) {
         meshes.push({ mesh: P.tower, model: M4.model(tb.p, { scale: tb.s, yaw: tb.yaw }), reflect: true });
         const hub = add3(tb.p, [Math.sin(tb.yaw) * 14 * tb.s, 63 * 3.2 * tb.s, Math.cos(tb.yaw) * 14 * tb.s]);
-        meshes.push({ mesh: P.rotor, model: M4.model(hub, { scale: tb.s, yaw: tb.yaw, roll: t * 1.4 + tb.ph }), reflect: true });
+        meshes.push({ mesh: P.rotor, model: M4.model(hub, { scale: tb.s, yaw: tb.yaw, roll: t * (this.L ? (TAU * 2) / (3 * this.L) : 1.4) + tb.ph }), reflect: true });
       }
       if (P.city) {
         meshes.push({ mesh: P.city, model: M4.model(P.cityAt), reflect: true, k: [1.2, 1.4, 0.25, 1] });
         glass.push({ model: M4.model(add3(P.cityAt, [0, 70, 0]), { scale: 105 }), tint: [0.55, 0.95, 1.1, 0.45], irid: 0.9, reflect: true });
       }
       if (P.globe) {
-        meshes.push({ mesh: P.globe, model: M4.model(P.globeAt, { yaw: t * 0.1, roll: 0.35 }), reflect: true, k: [1.2, 1.6, 0.2, 1] });
+        meshes.push({ mesh: P.globe, model: M4.model(P.globeAt, { yaw: this.L ? 0.6 : t * 0.1, roll: 0.35 }), reflect: true, k: [1.2, 1.6, 0.2, 1] });
         glass.push({ model: M4.model(P.globeAt, { scale: 300 }), tint: [0.45, 1.0, 0.6, 0.5], irid: 0.6, reflect: true });
       }
       for (const c of P.clouds) {
-        const x = ((c.p[0] + t * c.v + 9000) % 18000 + 18000) % 18000 - 9000;
+        const x = this.L ? c.p[0] : ((c.p[0] + t * c.v + 9000) % 18000 + 18000) % 18000 - 9000;
         meshes.push({ mesh: c.mesh, model: M4.model([x, c.p[1], c.p[2]], { scale: c.s, yaw: c.yaw }), reflect: false, k: [0.3, 0.5, 0, 1], tint: [1.04, 1.06, 1.12, 0] });
       }
     }
     // gulls: lazy circles ahead of the boat, a few wing beats now and then
     if (this.A.gulls) {
       for (let i = 0; i < 4; i++) {
-        const R = 120 + i * 46, w = 0.16 + i * 0.03, a = t * w * (i % 2 ? -1 : 1) + i * 1.7;
+        const R = 120 + i * 46, w = 0.16 + i * 0.03, a = this.L ? i * 1.7 + 0.22 * Math.sin((TAU * t) / this.L + i) : t * w * (i % 2 ? -1 : 1) + i * 1.7;
         const c = [lerp(-140, 160, (i * 0.37) % 1), 62 + i * 18, -330 - i * 120];
-        const p = [c[0] + Math.cos(a) * R, c[1] + Math.sin(t * 0.6 + i) * 6, c[2] + Math.sin(a) * R * 0.45];
+        const p = [c[0] + Math.cos(a) * R, c[1] + Math.sin(t * this.wq(0.6) + i) * 6, c[2] + Math.sin(a) * R * 0.45];
         const vx = -Math.sin(a) * (i % 2 ? -1 : 1), vz = Math.cos(a) * 0.45 * (i % 2 ? -1 : 1);
-        const beat = Math.sin(t * 0.7 + i * 2.1) > 0.55;
-        const ph = beat ? [0, 1, 2, 1][Math.floor(t * 9 + i) % 4] : 1;
+        const beat = Math.sin(t * this.wq(0.7) + i * 2.1) > 0.55;
+        const ph = beat ? [0, 1, 2, 1][Math.floor((t * this.wq(9 * TAU)) / TAU + i) % 4] : 1;
         meshes.push({ mesh: this.A.gulls[ph], model: M4.model(p, { yaw: Math.atan2(-vz, vx), roll: Math.cos(a) * 0.25 * (i % 2 ? -1 : 1) }), reflect: true, k: [1, 1, 0, 1] });
       }
     }
@@ -455,14 +472,14 @@ export class MenuScene {
     // sprites
     this.atlasBegin();
     this.drawAngler(t, boatM);
-    this.drawGrouper(bbs, t);
+    if (!this.L && this.cfg.grouper) this.drawGrouper(bbs, t);
     this.drawJumps(bbs, parts, t);
     // the bobber and the line
     const bp = this.bobberPos(t);
     if (this.A.bobber) meshes.push({ mesh: this.A.bobber, model: M4.model(bp, { roll: Math.sin(t * 2) * 0.2, scale: clamp(Math.hypot(bp[0], bp[2]) / 70, 0.35, 1.9) }), reflect: true, k: [1.2, 1, 0, 1] });
     if (this.rodTip) {
       const a = this.rodTip, pts = [];
-      const c = ((t % CAST.period) + CAST.period) % CAST.period;
+      const c = this.L ? 0 : ((t % CAST.period) + CAST.period) % CAST.period;
       const flying = c > CAST.cast + 0.3 && c < CAST.land;
       const sag = flying ? 1 : c > CAST.reel && c < CAST.cast ? 1.5 : 5;
       for (let i = 0; i <= 20; i++) { const k = i / 20; const p = mix3(a, bp, k); p[1] -= Math.sin(k * Math.PI) * sag * (1 - k * 0.3); pts.push(...p); }
@@ -473,23 +490,36 @@ export class MenuScene {
     // sun glitter: sparkle stars twinkling on the water toward the sun
     for (let i = 0; i < 26; i++) {
       const h1 = hash2(i, 1, 9), h2 = hash2(i, 2, 9);
-      const per = 2.2 + h1 * 2.5, ph = (t / per + h2) % 1;
+      const nper = this.L ? Math.max(1, Math.round(this.L / (2.2 + h1 * 2.5))) : 0;
+      const per = this.L ? this.L / nper : 2.2 + h1 * 2.5, ph = (t / per + h2) % 1;
       if (ph > 0.35) continue;
       const k = Math.sin((ph / 0.35) * Math.PI);
-      const cyc = Math.floor(t / per + h2);
+      let cyc = Math.floor(t / per + h2);
+      if (this.L) cyc = ((cyc % nper) + nper) % nper;
       const x = lerp(-520, 120, hash2(i, cyc, 3)), z = lerp(-900, -160, hash2(cyc, i, 4));
       parts.push({ x, y: 0.6, z, size: 2.2 + h1 * 2.5, r: 1.5, g: 1.5, b: 1.3, a: k * 0.9, kind: 2, spin: 0 });
     }
     E.atlas(this.atlasC, this.atlasUsed);
     const post = this.postFx(t, cam, o);
-    E.render({
-      cam, time: t, under: false, sunDir: this.cfg.sun, lightDir: LIGHT, sunCol: SUN_COL,
+    const scene = {
+      cam, time: o.shaderTime ?? t, under: false, sunDir: this.cfg.sun, lightDir: LIGHT, sunCol: SUN_COL,
       ...this.seaColours(),
       haze: 0.000026, waterDens: 0.0052, caustics: 1.0, spriteExp: 1.06,
       arcs: [0, 0, 0, 0], water: true, ripple: null,
       meshes, glass, billboards: bbs, particles: parts, lines, post,
-    });
+    };
+    E.render(scene);
     ctx.drawImage(E.canvas, 0, 0);
+    if (this.L) {
+      // the water shader's own clock is not periodic: cross-fade with the same frame one loop earlier (every object
+      // is identical in both, only the waves / glitter / grain differ)
+      scene.time = (o.shaderTime ?? t) - this.L;
+      E.render(scene);
+      const ga = ctx.globalAlpha;
+      ctx.globalAlpha = ga * (t / this.L);
+      ctx.drawImage(E.canvas, 0, 0);
+      ctx.globalAlpha = ga;
+    }
     this.blitAngler(ctx);
     return true;
   }
@@ -576,6 +606,22 @@ export class MenuScene {
   // fish leaping out of the sea (sprite billboards seen from the camera's side) with splash droplets in and out
   drawJumps(bbs, parts, t) {
     if (!this.fish?.length) return;
+    if (this.L) {
+      // one leap per loop (a koi, left of the line)
+      const f = this.fish.find((q) => q.sp.id === 'koi') || this.fish[0];
+      const [p0, p1, top] = this.cfg.leap;
+      const J = { t0: this.L * 0.14, dur: 1.15, p0, p1, top, f };
+      const a = t - J.t0;
+      this.splashParts(parts, J.p0, a, 1, 7.7);
+      this.splashParts(parts, J.p1, a - J.dur, 0.85, 8.3);
+      if (a >= 0 && a <= J.dur) {
+        const u = a / J.dur, p = mix3(J.p0, J.p1, u);
+        p[1] = 4 * J.top * u * (1 - u) - 2;
+        const dir = norm3([J.p1[0] - J.p0[0], 4 * J.top * (1 - 2 * u) / J.dur * 0.25, J.p1[2] - J.p0[2]]);
+        this.fishBillboard(bbs, J.f, p, dir, { phase: t * (Math.round(3 * this.L) / this.L), speed: 1 });
+      }
+      return;
+    }
     const k0 = Math.max(0, Math.floor((t - 3.2 - 2.2) / 5.6));
     for (let k = Math.max(0, k0 - 1); k <= k0 + 1; k++) {
       const J = this.jumpAt(k);

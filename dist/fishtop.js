@@ -45513,7 +45513,7 @@ kmlmk..
       ctx3.globalCompositeOperation = prev;
       ctx3.globalAlpha = pa;
     }
-    drawFaceLayer(ctx3, fr.face, X, Y, { id: o.id ?? "main", eyes: look.eyes, mouth: look.mouth, faceAcc: look.face, p: fr.p, lookAt: o.lookAt, talk: o.talk, mood: o.mood, blink: o.blink, t, sx: sx2 });
+    drawFaceLayer(ctx3, fr.face, X, Y, { id: o.id ?? "main", eyes: look.eyes, mouth: look.mouth, faceAcc: look.face, p: fr.p, lookAt: o.lookAt, talk: o.talk, mood: o.mood, blink: o.blink, t, sx: sx2, opaque: !!o.hideBackFace });
     const A2 = fr.anchors;
     const ax = (a) => [Math.round(x + a[0]), Math.round(y + a[1])];
     if (pose3 === "hold" && o.fish?.compiled) {
@@ -134134,7 +134134,7 @@ ${hearts} ${status}
   function createMenuScene(o = {}) {
     return new MenuScene(o);
   }
-  var DEG12, add33, sub33, scl32, dot33, mix33, norm34, hexLin2, BOAT_YAW, ISLAND_AT, ISLAND2_AT, BOBBER2, GROUPER_AT, GROUPER_WU, SPRITE_YAW, MENU_SUN, STAND_GUESS, CAST, JUMP_IDS, CAM_OPEN, CAM_REST, CAM_DIVE, CAM_SKY, MenuScene;
+  var DEG12, add33, sub33, scl32, dot33, mix33, norm34, hexLin2, BOAT_YAW, ISLAND_AT, ISLAND2_AT, BOBBER2, GROUPER_AT, GROUPER_WU, SPRITE_YAW, MENU_SUN, STAND_GUESS, CAST, JUMP_IDS, CAM_OPEN, CAM_REST, CAM_DIVE, CAM_SKY, ROD_YAW, RP, HR, MenuScene;
   var init_menuscene = __esm({
     "src/game/menuscene.js"() {
       init_canvas();
@@ -134165,21 +134165,72 @@ ${hearts} ${status}
         const v = parseInt(h.replace("#", ""), 16);
         return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255].map((c) => c * c);
       };
-      BOAT_YAW = 1.36;
+      BOAT_YAW = 1.92;
       ISLAND_AT = [1150, 0, -5200];
       ISLAND2_AT = [-3900, 0, -8600];
-      BOBBER2 = [118, 0, -128];
-      GROUPER_AT = [-24, 1.2, -44];
+      BOBBER2 = [52, 0, -170];
+      GROUPER_AT = [-40, 1, -62];
       GROUPER_WU = 5.5;
-      SPRITE_YAW = 215;
+      SPRITE_YAW = 180;
       MENU_SUN = norm34([-0.62, 0.62, -0.48]);
       STAND_GUESS = [0, 8, 0];
       CAST = { period: 15, reel: 11.2, cast: 12.6, land: 13.5 };
       JUMP_IDS = ["honk", "koi", "parrot", "betta", "gourami", "zebrafish", "puffer"];
-      CAM_OPEN = [-62, 18, 250, -30, 30, -300, 44];
-      CAM_REST = [-58, 27, 112, 14, 9, -160, 38];
-      CAM_DIVE = [86, 18, -78, 118, -1, -128, 44];
+      CAM_OPEN = [-30, 15, 200, -40, 30, -300, 44];
+      CAM_REST = [-12, 24, 84, -30, 18, -200, 38];
+      CAM_DIVE = [36, 18, -112, 52, -1, -170, 44];
       CAM_SKY = [30, 150, -520, 120, 210, -2600, 50];
+      ROD_YAW = -52;
+      RP = 48;
+      HR = (dy = 0, dz = 0) => [-8.2, 9.6 + dy, 5.6 + dz];
+      if (typeof registerPose === "function") {
+        registerPose("menuwait", { n: 8, dur: 3.6, loop: true, fn: (u) => {
+          const b = Math.sin(u * TAU), c = Math.sin(u * TAU * 2 + 1);
+          return {
+            noRod: false,
+            off: [0, -0.12 + 0.12 * c, 0],
+            spine: [4 + b, 2 * b, 0],
+            neck: [3 + c, 5 * b, 0],
+            handR: HR(0.25 * c),
+            handL: "fore",
+            rod: { pitch: RP + 3 * b, yaw: ROD_YAW, bend: 0.16 + 0.07 * c },
+            knL: [4 + c, 0, 0],
+            knR: [4 + c, 0, 0],
+            hipL: [0, 0, 5],
+            hipR: [0, 0, -5]
+          };
+        } });
+        registerPose("menureel", { n: 8, dur: 0.6, loop: true, fn: (u, i) => {
+          const c = Math.sin(u * TAU);
+          return { noRod: false, off: [0, -0.2 + 0.2 * c, 0], spine: [7, 0, 0], neck: [2, 0, 0], handR: HR(0.2, 0.4), handL: "knob", rod: { pitch: RP - 8, yaw: ROD_YAW, crank: i, bend: 0.32 }, knL: [6, 0, 0], knR: [6, 0, 0], hipL: [0, 0, 5], hipR: [0, 0, -5] };
+        } });
+        const K2 = [
+          { r: RP, h: HR(), sp: 3, b: 0.12 },
+          { r: 92, h: HR(3.6, -1.8), sp: -4, b: 0 },
+          { r: 130, h: HR(6.6, -4.6), sp: -9, b: -0.1 },
+          { r: 154, h: HR(7.6, -6.6), sp: -11, b: -0.28 },
+          { r: 80, h: HR(5.2, 0.2), sp: 7, b: -0.42 },
+          { r: 34, h: HR(1.2, 2), sp: 12, b: 0.32 },
+          { r: 38, h: HR(0.6, 1.6), sp: 9, b: 0.18 },
+          { r: RP - 4, h: HR(0, 0.6), sp: 5, b: 0.14 }
+        ];
+        registerPose("menucast", { n: 8, dur: 0.8, loop: false, fn: (u, i) => {
+          const k = K2[i];
+          return {
+            noRod: false,
+            spine: [k.sp, 0, 0],
+            neck: [-k.sp * 0.5, 0, 0],
+            handR: k.h,
+            handL: "fore",
+            rod: { pitch: k.r, yaw: k.r > 90 ? -ROD_YAW : ROD_YAW, bend: k.b },
+            // back over the RIGHT shoulder
+            hipL: [i >= 4 ? -10 : 4, 0, 5],
+            hipR: [i >= 4 ? 6 : -6, 0, -5],
+            knL: [i >= 4 ? 10 : 2, 0, 0],
+            knR: [i >= 4 ? 6 : 10, 0, 0]
+          };
+        } });
+      }
       MenuScene = class {
         constructor(o = {}) {
           this.o = o;
@@ -134352,7 +134403,7 @@ ${hearts} ${status}
           const s = this.anglerLevel();
           let done = true;
           try {
-            done = warmCharacter(this.look, { poses: ["cast", "reel"], scale: s, yaw: this.cfg.yaw, ms: 8 });
+            done = warmCharacter(this.look, { poses: ["menuwait", "menucast", "menureel"], scale: s, yaw: this.cfg.yaw, ms: 8 });
           } catch (e) {
             done = true;
           }
@@ -134440,9 +134491,9 @@ ${hearts} ${status}
         // waiting = the end of the cast held (rod out over the water); reel the bobber in; cast again
         anglerPose(t) {
           const c = (t % CAST.period + CAST.period) % CAST.period;
-          if (c >= CAST.reel && c < CAST.cast) return { pose: "reel", pt: c - CAST.reel, c };
-          if (c >= CAST.cast && c < CAST.cast + 0.75) return { pose: "cast", pt: c - CAST.cast, c };
-          return { pose: "cast", pt: 5, c };
+          if (c >= CAST.reel && c < CAST.cast) return { pose: "menureel", pt: c - CAST.reel, c };
+          if (c >= CAST.cast && c < CAST.cast + 0.8) return { pose: "menucast", pt: c - CAST.cast, c };
+          return { pose: "menuwait", pt: t, c };
         }
         bobberPos(t) {
           const c = (t % CAST.period + CAST.period) % CAST.period;
@@ -134463,7 +134514,7 @@ ${hearts} ${status}
           if (c < CAST.land) {
             const k = clamp012((c - CAST.cast - 0.35) / (CAST.land - CAST.cast - 0.35));
             const p = mix33(rod, rest, ease.outQuad(k));
-            p[1] += Math.sin(k * Math.PI) * 26;
+            p[1] += Math.sin(k * Math.PI) * 42;
             return p;
           }
           return rest;
@@ -134495,7 +134546,7 @@ ${hearts} ${status}
             const sky = o.swoopKind === "sky";
             const end = sky ? CAM_SKY : CAM_DIVE;
             const e = ease.inOutCubic(sk);
-            const mid = sky ? [6, 62, -10] : [10, 44, 40];
+            const mid = sky ? [6, 62, -10] : [6, 44, 20];
             const a = mix33(eye2, mid, e), b = mix33(mid, end.slice(0, 3), e);
             eye2 = mix33(a, b, e);
             target = mix33(target, end.slice(3, 6), sky ? ease.inOutQuad(sk) : e);
@@ -134658,7 +134709,7 @@ ${hearts} ${status}
           const cx = Math.round(cw * 0.5), fy = ch - Math.round(6 * s);
           let A2 = null;
           try {
-            A2 = drawCharacter(L4, cx, fy, { pose: pose3, t: pt, yaw: this.cfg.yaw, scale: s, look: this.look, shadow: false, id: "menu" });
+            A2 = drawCharacter(L4, cx, fy, { pose: pose3, t: pt, yaw: this.cfg.yaw, scale: s, look: this.look, shadow: false, id: "menu", hideBackFace: true });
           } catch (e) {
             A2 = null;
           }
@@ -137010,7 +137061,34 @@ ${hearts} ${status}
   __export(menuscene_exports, {
     run: () => run22
   });
+  function poseTest(params2) {
+    setCharacterBudget(1e9);
+    const cv = document.getElementById("screen");
+    cv.width = 1920;
+    cv.height = 1080;
+    cv.style.width = "1920px";
+    cv.style.height = "1080px";
+    const g = cv.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = "#3a8fd8";
+    g.fillRect(0, 0, 1920, 1080);
+    const yaw = Number(params2.get("yaw") || 180), s = Number(params2.get("scale") || 2.5);
+    const list = [["menuwait", 0], ["menuwait", 1.8], ["menureel", 0.1], ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ["menucast", i * 0.8 / 7 + 0.01])];
+    list.forEach(([pose3, t], i) => {
+      const x = 120 + i % 6 * 300, y = 470 + Math.floor(i / 6) * 500;
+      const A2 = drawCharacter(g, x, y, { pose: pose3, t, yaw, scale: s, look: DEFAULT_CHARACTER, hideBackFace: true, id: "pt" + i });
+      if (A2?.rodTip) {
+        g.fillStyle = "#ff0";
+        g.fillRect(A2.rodTip[0] - 2, A2.rodTip[1] - 2, 4, 4);
+      }
+    });
+    window.__ms = { ready: true };
+  }
   function run22(params2) {
+    if (params2.get("posetest")) {
+      poseTest(params2);
+      return;
+    }
     const W11 = Number(params2.get("w") || 960), H8 = Number(params2.get("h") || 540), zk = Number(params2.get("zk") || 2);
     const cv = document.getElementById("screen");
     cv.width = W11 * zk;
@@ -137070,6 +137148,8 @@ ${hearts} ${status}
       init_canvas();
       init_menuscene();
       init_fishtitle();
+      init_character();
+      init_character();
       init_character();
     }
   });

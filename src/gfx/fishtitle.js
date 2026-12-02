@@ -11,7 +11,8 @@
 //       draws the title centred on (x, y) at `scale` px per unit (cap height = 10 * scale px) with t = seconds since
 //       the title appeared. o: {title (a buildFishTitle result; default FISHTOP), assemble (true: fish swim in, ~2.6 s;
 //       false = already formed), breaks (true: a fish leaves for a loop every few s), backing (true: water glass),
-//       shadow (true), alpha, from ('sides' | 'below'), speed (1)}. Works on any 2D context and transform (the fish
+//       shadow (true), alpha, from ('sides' | 'below'), speed (1), loop (seconds: every motion rounded to whole cycles
+//       per loop and the O turning one fish per loop, so t = 0 and t = loop draw the same frame; use breaks: false)}. Works on any 2D context and transform (the fish
 //       render at the context's device scale, so the hi-res UI layer gets crisp sprites). ready = every fish sprite
 //       sheet is built (false while sheets are pending: those fish are skipped this frame); done = assembly finished.
 //   warmFishTitle(title, scale, zk = 1) -> bool   builds the sheets the title needs at that size (spends the fish
@@ -193,7 +194,7 @@ export function buildFishTitle(text = 'FISHTOP', o = {}) {
         if (st.mode === 'ring') q = (i / n) * P.L;
         else q = n === 1 ? P.L / 2 : ln / 2 + (i / (n - 1)) * (P.L - ln);
         const p = path.at(q);
-        title.fish.push({ g, s, x: p.x, y: p.y, a: p.a, li, order: order++, ph: hash2(li * 7 + si, i, 5), path, q, ring: st.mode === 'ring' ? { L: P.L } : null });
+        title.fish.push({ g, s, x: p.x, y: p.y, a: p.a, li, order: order++, ph: hash2(li * 7 + si, i, 5), path, q, ring: st.mode === 'ring' ? { L: P.L, n } : null });
         L.n++;
       }
     });
@@ -219,23 +220,28 @@ function assemblyEnd(T) {
   return e;
 }
 
+// an angular speed (rad/s) rounded to whole cycles per loop when o.loop is set (seamless GIF loops)
+const wq = (w, o) => (o.loop ? (TAU * Math.max(1, Math.round((w * o.loop) / TAU))) / o.loop : w);
+
 // fish state at time t: {x, y, a (heading), vis} in title units
 function fishAt(T, f, t, o) {
   const W = T.weight;
   const li = T.letters.findIndex((L) => L.i === f.li);
   const Lt = T.letters[li];
-  let x = f.x, y = f.y, a = f.a;
+  let x = f.x, y = f.y, a = f.a, fph = f.ph;
   // the O's ring turns slowly
   if (f.ring && o.ringSpin !== 0) {
-    const p = f.path.at(((f.q + (t * 0.55 * (o.speed ?? 1))) % f.ring.L + f.ring.L) % f.ring.L);
+    const adv = o.loop ? (t / o.loop) * (f.ring.L / f.ring.n) : t * 0.55 * (o.speed ?? 1); // a loop turns the ring one fish
+    const p = f.path.at(((f.q + adv) % f.ring.L + f.ring.L) % f.ring.L);
     x = p.x; y = p.y; a = p.a;
+    if (o.loop) fph = ((((f.q + adv) / f.ring.L) % 1) + 1) % 1; // looping: the phase belongs to the slot, not the fish
   }
   // swimming in place: bob across the stroke, a little surge, a sway
-  const ph = f.ph * TAU, n = [-Math.sin(a), Math.cos(a)];
-  const bob = Math.sin(t * 2.1 + ph) * 0.07 * W, surge = Math.sin(t * 1.3 + ph * 1.7) * 0.06 * W;
+  const ph = fph * TAU, n = [-Math.sin(a), Math.cos(a)];
+  const bob = Math.sin(t * wq(2.1, o) + ph) * 0.07 * W, surge = Math.sin(t * wq(1.3, o) + ph * 1.7) * 0.06 * W;
   x += n[0] * bob + Math.cos(a) * surge; y += n[1] * bob + Math.sin(a) * surge;
-  if (f.upright) y += Math.sin(t * 1.6 + ph) * 0.08 * W;
-  a += f.upright ? 0 : Math.sin(t * 1.7 + ph * 1.3) * 0.06;
+  if (f.upright) y += Math.sin(t * wq(1.6, o) + ph) * 0.08 * W;
+  a += f.upright ? 0 : Math.sin(t * wq(1.7, o) + ph * 1.3) * 0.06;
   let vis = 1, flying = 0;
   // assembly: swim in from off-screen along a curve
   if (o.assemble !== false) {
@@ -273,7 +279,7 @@ function fishAt(T, f, t, o) {
       return { x: nx, y: ny, a: a + angleDiff(a, ta) * smoothstep(0, 0.35, w), vis, flying, speed: w };
     }
   }
-  return { x, y, a, vis, flying, speed: 0 };
+  return { x, y, a, vis, flying, speed: 0, ph: fph };
 }
 function pickBreaker(T, k) {
   const list = T.breakers || (T.breakers = T.fish.filter((f) => !f.upright && !f.ring));
@@ -300,7 +306,7 @@ function eelPts(T, E, t, o) {
     const k = i / (n - 1);
     // a ripple running down the body (the head stays on the stroke)
     const amp = 0.16 * W * smoothstep(0.02, 0.3, k);
-    const w = Math.sin(q * 0.9 - t * 4.2 + E.ph * TAU) * amp;
+    const w = Math.sin(q * 0.9 - t * wq(4.2, o) + E.ph * TAU) * amp;
     pts.push({ x: p.x - Math.sin(p.a) * w, y: p.y + Math.cos(p.a) * w });
   }
   return pts;
@@ -431,7 +437,7 @@ export function drawFishTitle(ctx, x, y, scale, t, o = {}) {
     const pts = eelPts(T, E, time, o);
     if (!pts) continue;
     const chain = pts.map((p) => { const [sx, sy] = U(p.x, p.y); return { x: sx, y: sy }; });
-    drawFishRig(ctx, E.g.c, { x: chain[0].x, y: chain[0].y, chain, scale: E.s * scale, time, swimPhase: time * 1.1, noCull: true, pri: 3 });
+    drawFishRig(ctx, E.g.c, { x: chain[0].x, y: chain[0].y, chain, scale: E.s * scale, time, swimPhase: time * (o.loop ? Math.round(1.1 * o.loop) / o.loop : 1.1), noCull: true, pri: 3 });
   }
   const list = [];
   for (const f of T.fish) {
@@ -449,7 +455,8 @@ export function drawFishTitle(ctx, x, y, scale, t, o = {}) {
     const lx = g.cx * S, ly = g.cy * S;
     ox = P.m[0] * lx + P.m[2] * ly; oy = P.m[1] * lx + P.m[3] * ly;
     const [sx, sy] = U(st.x, st.y);
-    const sw = time * (0.9 + f.ph * 0.4) + f.ph + st.speed * time * 1.5;
+    const rate = 0.9 + f.ph * 0.4;
+    const sw = o.loop ? (time * (f.ring ? 1 : Math.max(1, Math.round(rate * o.loop)))) / o.loop + (st.ph ?? f.ph) : time * rate + f.ph + st.speed * time * 1.5;
     drawFishRig(ctx, g.c, {
       x: sx - ox, y: sy - oy, facing: P.facing, turn: 1, angle: P.angle, scale: S, time,
       swimPhase: sw, tailPhase: sw, finPhase: sw * 1.3, speed01: 0.4 + st.speed * 0.6, emotion: 'happy', noCull: true, pri: 3,

@@ -4,6 +4,9 @@
 //     -> release/itch/fishtop-{cover-630x500, cover-1260x1000, banner-1920x480, keyart-1920x1080}.png
 //     -> the "swim" set (Sunny Shallows reef full of fish): fishtop-{cover-swim-630x500, cover-swim-1260x1000,
 //        banner-swim-1920x480}.png + fishtop-{cover,banner}-swim.gif (seamless loops, window.__ka.frame(u))
+//   [menu35] cinecover / cinebanner (src/dev/keyartcine.js): the title menu's shot from behind the angler + the fish
+//     title -> fishtop-cover-cine-{630x500,1260x1000}.png, fishtop-cover-cine.gif, fishtop-banner-cine-1920x480.png,
+//     fishtop-banner-cine.gif (seamless 3.6 s loops)
 //   dist/dev/keyart.html?preset=cover|banner|key|swimcover|swimbanner   (&title=0 hides the title, &grid=1 shows a composition grid,
 //     &tv={...} overrides logo options, &hide=boat,line); dev aids: ?preset=titletest&v=[...], ?preset=fishtest&ids=..
 // No light-ray fans, spotlight beams or ring effects: the biome's sun rays, underwater shafts, lens flare, sky arcs
@@ -28,6 +31,7 @@ import { baitHook, HOOK } from '../fishing/baitart.js';
 import { hash2 } from '../core/math.js';
 import { VoxelGiant } from '../world/giants.js';
 import { drawFishRig, voxelWash } from '../gfx/fishrig.js';
+import { runCine } from './keyartcine.js'; // [menu35] cinecover / cinebanner: the title menu's cinematic scene
 
 // World layout reference (960 x 540 world, zoom 1): surface ~y 65, sky up to ~-400, meadow seabed ~430..540.
 // Scene coordinates: x = world x, d = depth below the still surface (world units; negative = above it).
@@ -153,6 +157,7 @@ const PRESETS = {
 export function run(params) {
   setLowpolySync(true);
   if (params.get('preset') === 'fishtest') { fishTest(params); return; }
+  if (/^cine/.test(params.get('preset') || '')) { runCine(params); return; } // [menu35]
   if (params.get('preset') === 'titletest') { loadAlagard().then(() => titleTest(params)); return; }
   Promise.all([biomesReady, loadAlagard()]).then(() => start(params));
 }
