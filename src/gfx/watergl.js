@@ -649,7 +649,7 @@ export class WaterFX {
       gl.uniform3fv(P.u.u_causCol, hex3(look.causticColor || '#2a3a30'));
       gl.uniform1f(P.u.u_time, this.time);
       const day = env.daylight ?? 1;
-      gl.uniform4f(P.u.u_fx, look.sparkle ?? 0.8, look.bloom ?? 0.3, (look.pattern ?? 0.4) * (0.6 + pal.caustics * 0.6), (look.rays ?? pal.rays) * (0.3 + 0.7 * day));
+      gl.uniform4f(P.u.u_fx, look.sparkle ?? 0.8, look.bloom ?? 0.3, (look.pattern ?? 0.4) * (0.6 + pal.caustics * 0.6), 0 * (look.rays ?? pal.rays) * (0.3 + 0.7 * day)); // [round35] no god-ray shafts (art rule)
       gl.uniform3fv(P.u.u_glossCol, hex3(look.glossColor || pal.caustic || '#ffffff'));
       gl.uniform3fv(P.u.u_rayCol, hex3(look.rayColor || pal.ray));
       gl.uniform3fv(P.u.u_deepCol, hex3(look.deepColor || pal.deep));

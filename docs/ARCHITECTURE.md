@@ -1355,6 +1355,19 @@ wallet and the 3D voxel pop-up text are unchanged; no light-ray fans, no expandi
   curve, a shade rim bottom / right; rows with equal state merged, so it stays a few dozen fillRects, uncached) and
   `pxHalo` is three nested rounded fills. Every frame drawn through them (meter, gear console, catch tube, SHOCK
   button, banners, depth gauge, bite sign) is rounded without touching the fight logic.
+- Fight screen follow-up: the tutorial's lesson dim (`tutorial.drawSoften`) cuts ROUNDED holes (`pixelRectSubpath`,
+  r 12) with a dark outer ring and a light inner glass rim instead of square slabs; the brackets are the rounded
+  `drawPixelBrackets`. `pxFrame` radii are 3 / 6 / 9 units (small plates become capsules: the gear's "CIRCLE WHEEL W"
+  plaque, the fish name plaque at step 3). The SPACE keycap is a near-capsule. The SHOCK housing (`nukebtn.js` voxel
+  model) has rounded vertical corners (deck plane, r 6.2 voxels; plinth 7.2), a rounded front-view profile at the deck
+  and foot (r 3.2) and the hinged safety cover's frame has rounded corners (r 6.2); the 3D button cap is unchanged. The
+  camera cinema bars (`camera.drawBars`) are banded (`pixelGradient`) with rounded inner corners and the light edge
+  following the curve. The meter console / porthole corners are rounded ([round35] in oceanstrip.js / meter.js
+  `drawGlass` only; the [feel35] marker easing / chevrons are untouched).
+- ART RULE enforced: NO light-ray fans or god rays. `makeRays` (scenery.js, every biome's underwater shafts) and
+  `sunRays` (aerokit.js, the oscean sky fan + the Aero overlay) return empty layers, the WebGL water's god-ray term is
+  0 (watergl.js `u_fx.w`) and the deep-sea twilight shafts are off (deepsea.js). The sun stays a soft glow disc; the
+  underwater light is caustics, bubbles and marine snow only.
 - Left as is: in-world art (fish, tank scene, wardrobe room, chest cubes / nails / bolts, the claw machine, the paper
   blueprint scroll), icons, the voxel ornaments, thin divider / marker lines and tick marks, the wallet.
 - Preview: `node tools/build.mjs --dev pixui` (the kit on a fake window, both strips of bubbles, the wallets).
@@ -1434,9 +1447,13 @@ in menu made of different kinds of fish to form a letter".
   the save's boat (tier + parts) rocking on the shared swell, Bubbles the toy grouper bobbing off the port bow (idle,
   waves, turns to stare), fish leaping out of the sea every ~5.6 s (deterministic events, honk / koi / parrot / betta /
   gourami / zebrafish / puffer sprites seen from the camera's side) with droplet + mist splashes in and out, the bobber
-  nibbling, sun-glitter sparkle stars twinkling on the water. The angler (wardrobe look, rod, bubble helmet + sprout)
-  holds the end of the cast with the rod out over the water (`cast` held, sprite yaw 215: from behind, rod to the
-  right); every 15 s it reels the bobber in and casts again (the bobber flies an arc, splashes down). The angler is
+  nibbling, sun-glitter sparkle stars twinkling on the water. The angler (wardrobe look, rod, bubble helmet + sprout) is
+  seen from directly BEHIND (sprite yaw 180), large, low and right of centre: their back, the see-through helmet (the
+  face on its far side is not drawn through it: `drawCharacter(..., {hideBackFace: true})`), both hands on the rod, the
+  rod up and out to the right toward the horizon and the line dropping to the bobber far out ahead. Back-view poses
+  are registered by menuscene.js (`registerPose`): `menuwait` (line out, a gentle 3.6 s sway), `menureel` (cranking)
+  and `menucast` (the rod swings back over the right shoulder, then whips forward); every 15 s it reels in and casts
+  again (the bobber flies a high arc out ahead and splashes down). The angler is
   composited in 2D over the GL frame (the nearest thing to the camera) so its glass helmet stays truly translucent
   (the billboard pass cuts alpha < 0.45); the rod tip is unprojected at its depth for the GL line. Everything is a
   function of the scene time `t` (no simulation state): `S.render(ctx, t, {swoop, swoopKind: 'dive' | 'sky', drift,
@@ -1459,6 +1476,17 @@ in menu made of different kinds of fish to form a letter".
   pixel-art water-glass backing (the stroke mask at device resolution: 1 px pale rim, deep bottom edge, a gloss line
   inside the top, banded translucent aqua body, a few glints) plus a hard navy drop shadow, so the word reads at a
   glance. `warmFishTitle(title, scale, zk)` builds the sheets (true when ready).
+- itch.io art from the menu scene (`src/dev/keyartcine.js`, presets `cinecover` / `cinebanner` dispatched by
+  src/dev/keyart.js; `node tools/build.mjs --dev keyart && PW_PATH=... node tools/keyart.mjs cinecover,cinebanner,cinegif,cinebannergif`
+  -> release/itch + assets/itch): `fishtop-cover-cine-630x500.png`, `fishtop-cover-cine-1260x1000.png`,
+  `fishtop-cover-cine.gif` (630 x 500) = the shot from behind the angler (rod, line, bobbing bobber, a koi leaping, the
+  fish title on top); `fishtop-banner-cine-1920x480.png` + `fishtop-banner-cine.gif` = a wide over-under cutaway (the
+  angler from behind above the waterline, schools of different species swimming across over the grass meadow below,
+  bubbles, light dapples, the title on the left). Seamless 3.6 s loops (45 frames, 8 cs, ffmpeg palette with Bayer
+  dithering): `S.render(ctx, t, {loop: L})` makes every scene motion periodic in L (swell blended with itself one loop
+  earlier, speeds rounded to whole cycles, one scripted leap, static clouds) and cross-fades the water shader's
+  non-periodic clock with the frame one loop earlier; `drawFishTitle(..., {loop: L, breaks: false})` likewise (the O
+  ring turns one fish per loop). The scene renders at half the output size (the game's 2x pixels).
 - Key art (`src/dev/keyart.js` can do the same as `src/dev/menuscene.js`): `const S = createMenuScene({W, H, look, boat,
   hq: true})`, call `S.build(ms)` until `S.ready`, `warmFishTitle(null, scale, zk)` until true, then
   `S.render(ctx, t)` and `drawFishTitle(ctx, W / 2, H * 0.2, scale, t, {assemble: false})`; `S.angler()` gives the
@@ -1469,5 +1497,5 @@ in menu made of different kinds of fish to form a letter".
   cuts the swoop with Enter, then plays the opening as before); tests/audio-samples.mjs passes `?nomenu`. Test hooks:
   `menu.ready`, `menu.phase`, `menu.buttonRect(id)`, `menu.activate(id)`, `menu.seek(t)`, `menu.hasSave`.
 - Dev previews: `node tools/build.mjs --dev menuscene` -> `dev/menuscene.html?t=9 (&title=0 &tt= &swoop=0..1&kind=dive|sky
-  &yaw= &rest=[..] &bobber=[..] &sun=[..])`; `--dev fishtitle` -> `dev/fishtitle.html?t=20&asm=0 (&L=S&sp=noodle&k=0.7
+  &yaw= &rest=[..] &bobber=[..] &sun=[..])`, `?posetest=1&yaw=180&scale=3` (the back-view poses); `--dev fishtitle` -> `dev/fishtitle.html?t=20&asm=0 (&L=S&sp=noodle&k=0.7
   &text=SO &scale= &zk=)`.

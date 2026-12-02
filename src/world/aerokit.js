@@ -694,7 +694,10 @@ export function skyArcs(w, h, n = 9, gap = 7) {
 }
 
 // Radial sun rays (draw additively at the sun). Two seeds crossfaded read as slowly turning rays.
+// [round35] ART RULE: no radiating sun ray fans: the sun is a soft glow disc only (the sky bodies + lens bloom), so
+// this hands back an empty sprite of the same size (both the oscean sky and the Aero overlay blit it).
 export function sunRays(R, seed = 1, n = 22) {
+  if (n !== -1) return memo('rays0|' + R, () => makeCanvas(R * 2 + 1, R * 2 + 1));
   return memo('rays|' + R + '|' + seed + '|' + n, () => {
     const r = new RNG(seed);
     const rays = Array.from({ length: n }, () => [r.float(0, TAU), r.float(0.012, 0.05), r.float(0.4, 1)]);

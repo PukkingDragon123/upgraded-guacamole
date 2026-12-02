@@ -73,16 +73,25 @@ function housingModel() {
   const frontFrom = Fm.plinth;
   const P = (z) => (z >= ZC ? Fm : B);
   const set = (x, y, z, key) => m.set(x, y, z, P(z)[key]);
+  // [round35] ROUNDED vertical corners (a quarter circle in the deck plane) instead of stepped ones
+  const rr = (x, z, x0, x1, z0, z1, Rv) => {
+    const qx = Math.max(x0 + Rv - (x + 0.5), x + 0.5 - (x1 + 1 - Rv), 0), qz = Math.max(z0 + Rv - (z + 0.5), z + 0.5 - (z1 + 1 - Rv), 0);
+    return qx * qx + qz * qz <= Rv * Rv;
+  };
+  const inBody = (x, z) => x >= 1 && x <= 38 && z >= 6 && z <= 43 && rr(x, z, 1, 38, 6, 43, 6.2);
+  // the front-view profile: the body's left / right edges round over at the deck and at the foot (x-y quarter circles)
+  const inProf = (x, y) => rr(x, y, 1, 38, 2, DECK, 3.2);
   // plinth (a darker foot, one voxel wider)
   for (let z = 5; z <= 44; z++) for (let x = 0; x < NX; x++) for (let y = 0; y <= 1; y++) {
-    const corner = (x === 0 || x === NX - 1) && (z === 5 || z === 44);
-    if (corner) continue;
-    set(x, y, z, y === 1 && (z === 44 || x === 0 || x === NX - 1) ? 'plinthL' : 'plinth');
+    if (!rr(x, z, 0, NX - 1, 5, 44, 7.2)) continue;
+    const rim = !rr(x - 1, z, 0, NX - 1, 5, 44, 7.2) || !rr(x + 1, z, 0, NX - 1, 5, 44, 7.2) || !rr(x, z + 1, 0, NX - 1, 5, 44, 7.2) || z === 44 || x === 0 || x === NX - 1;
+    set(x, y, z, y === 1 && rim ? 'plinthL' : 'plinth');
   }
   // body + deck
   for (let z = 6; z <= 43; z++) for (let x = 1; x <= 38; x++) for (let y = 2; y <= DECK; y++) {
-    const cx = (x === 1 || x === 38), cz = (z === 6 || z === 43);
-    if (cx && cz) continue; // stepped vertical corners
+    if (!inBody(x, z) || !inProf(x, y)) continue;
+    const edge = !inBody(x - 1, z) || !inBody(x + 1, z) || !inBody(x, z - 1) || !inBody(x, z + 1) || !inProf(x - 1, y) || !inProf(x + 1, y);
+    const cx = (x === 1 || x === 38) || edge, cz = (z === 6 || z === 43);
     const front = z === 43;
     let key = 'body';
     if (y === DECK) key = cx || cz ? 'bevel' : ((x + z) % 7 === 0 ? 'deckL' : 'deck');
@@ -131,11 +140,12 @@ function housingModel() {
   for (let x = 32; x <= 37; x++) for (let z = 39; z <= 42; z++) set(x, DECK + 1, z, 'collar');
   for (let x = 33; x <= 36; x++) for (let z = 40; z <= 41; z++) for (let y = DECK + 2; y <= DECK + 4; y++) set(x, y, z, y === DECK + 4 || x === 33 ? 'lens' : 'lensD');
   // hinge brackets at the back and the barrel along the top
-  for (const bx of [1, 2, 37, 38]) for (let z = 5; z <= 8; z++) for (let y = DECK + 1; y <= HY; y++) {
+  // [round35] hinges sit inside the rounded back corners; the barrel stops where the deck curves away
+  for (const bx of [3, 4, 35, 36]) for (let z = 5; z <= 8; z++) for (let y = DECK + 1; y <= HY; y++) {
     if (z === 5 || z === 8) { if (y > HY - 2) continue; }
-    set(bx, y, z, bx === 1 || bx === 38 ? 'bodyD' : 'body');
+    set(bx, y, z, bx === 3 || bx === 36 ? 'bodyD' : 'body');
   }
-  for (let x = 1; x <= 38; x++) for (let z = 6; z <= 7; z++) for (let y = HY - 1; y <= HY; y++) set(x, y, z, y === HY ? 'bevel' : 'body');
+  for (let x = 1; x <= 38; x++) for (let z = 6; z <= 7; z++) for (let y = HY - 1; y <= HY; y++) if (inBody(x, 7)) set(x, y, z, y === HY ? 'bevel' : 'body');
   // the lamp strip on the deck's front lip: a dark recessed channel (lamps are overlays)
   for (let x = 10; x <= 29; x++) for (let z = 40; z <= 41; z++) set(x, DECK, z, 'socket');
   return { m, mk, frontFrom };
@@ -193,6 +203,10 @@ function coverModel(aDeg) {
     if (ly < -(HY - DECK - 0.4) || ly >= 0 || lz < 0 || lz >= 31.5) continue;
     const top = ly >= -1.6, front = lz >= 29.6;
     for (let x = 3; x <= 36; x++) {
+      { // [round35] the cover's frame has rounded corners (quarter circle in its x / depth plane)
+        const Rc = 6.2, qx = Math.max(3 + Rc - (x + 0.5), x + 0.5 - (37 - Rc), 0), qz = Math.max(Rc - lz, lz - (31.5 - Rc), 0);
+        if (qx * qx + qz * qz > Rc * Rc) continue;
+      }
       const side = x <= 3 || x >= 36;
       if (!top && !front && !side) continue;
       // the frame: the top's rim, the front corner posts, the bottom rim of the walls
@@ -509,7 +523,7 @@ function drawKeycap(ctx, B, L, beat, st, u, S) {
   ctx.globalAlpha = ready ? 1 : 0.65;
   const ink = PAL.ink;
   // [round35] a rounded pixel keycap
-  const kr = 4 * u;
+  const kr = Math.max(4 * u, Math.round(kh * 0.45));
   pixelRoundFill(ctx, kx, ky, kw, kh + 3 * u - down, kr, ink);
   const top = beat ? '#fffbd0' : '#f0f8ff', mid = beat ? '#ffe46a' : '#c2d6e6', side = beat ? '#c86a06' : '#5a7490';
   pixelRoundFill(ctx, kx + u, ky + u, kw - 2 * u, kh + u - down, kr - u, side);

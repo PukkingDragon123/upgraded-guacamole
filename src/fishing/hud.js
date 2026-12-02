@@ -274,7 +274,7 @@ function drawNamePill(ctx, F, B, x, y) {
   const n = rar.stars || 1, dr = 3 * u, dgap = dr * 2 + 3 * u;
   const tab = 8 * u, pad = 6 * u;
   const w = tab + pad * 2 + Math.max(nw, rw + 6 * u + n * dgap), h = 34 * u;
-  pxFrame(ctx, x, y, w, h, { u, step: 2, fill: PAL.navy, rim: PAL.rim });
+  pxFrame(ctx, x, y, w, h, { u, step: 3, fill: PAL.navy, rim: PAL.rim }); // [round35] rounder plaque
   // the rarity tab down the left side
   // [round35] a rounded rarity tab
   pixelRoundFill(ctx, x + 2 * u, y + 3 * u, tab, h - 6 * u, 3 * u, rar.dark || '#5d6b78');

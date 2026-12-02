@@ -22,15 +22,15 @@ const LOOP = 3.6;     // seconds (the angler's waiting sway is exactly one loop)
 const STILL_U = 0.3;  // the stills: the koi at the top of its leap
 
 const PRESETS = {
-  cinecover: { w: 630, h: 500, rest: [-12, 24, 74, -14, 17, -200, 40], bobber: [50, 0, -170], leap: [[-46, -1, -150], [-16, -1, -146], 17], titleY: 0.17, titleW: 0.88 },
-  cinebanner: { w: 960, h: 240, rest: [-16, 14, 120, -110, 3, -200, 25], bobber: [70, 0, -175], leap: [[-90, -1, -210], [-52, -1, -205], 18], titleX: 0.255, titleY: 0.3, titleW: 0.42, cut: 0.62 },
+  cinecover: { w: 630, h: 500, rest: [-12, 24, 74, -14, 17, -200, 40], bobber: [75, 0, -160], leap: [[-46, -1, -150], [-16, -1, -146], 17], titleY: 0.17, titleW: 0.88, drift: 0.7, water: 0.4 },
+  cinebanner: { w: 960, h: 240, rest: [-16, 14, 120, -110, 3, -200, 25], bobber: [70, 0, -175], leap: [[-90, -1, -210], [-52, -1, -205], 18], titleX: 0.255, titleY: 0.3, titleW: 0.42, cut: 0.655, drift: 0, water: 0.4 },
 };
 
 export function runCine(params) {
   const id = params.get('preset');
   const P = PRESETS[id];
   for (const k of ['titleY', 'titleX', 'titleW', 'cut']) if (params.has(k)) P[k] = Number(params.get(k));
-  try { if (params.get('rest')) P.rest = JSON.parse(params.get('rest')); } catch (e) { /* default */ }
+  for (const k of ['rest', 'bobber', 'leap']) try { if (params.get(k)) P[k] = JSON.parse(params.get(k)); } catch (e) { /* default */ }
   setCharacterBudget(1e9);
   const cv = document.getElementById('screen');
   const g = ctxOf(cv);
@@ -48,7 +48,7 @@ export function runCine(params) {
     const L = layer.g, t = u * LOOP;
     L.setTransform(1, 0, 0, 1, 0, 0);
     L.globalAlpha = 1;
-    scene.render(L, t, { loop: LOOP });
+    scene.render(L, t, { loop: LOOP, drift: P.drift ?? 1, waterSpeed: P.water ?? 1 });
     if (banner) drawUnderwater(L, lw, lh, u, P, fish, scene);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingEnabled = false;
@@ -86,7 +86,7 @@ function schools() {
     // near
     { ids: ['koi', 'angel', 'lionfish'], y: 0.46, dir: 1, per: 480, s: 0.72, n: 2, wash: 0 },
   ];
-  for (const r of rows) r.c = r.ids.map(C).filter(Boolean);
+  rows.forEach((r, i) => { r.c = r.ids.map(C).filter(Boolean); r.x0 = Math.round(hash2(i, 5, 13) * r.per); });
   return rows;
 }
 
@@ -103,7 +103,7 @@ function drawUnderwater(g, W, H, u, P, rows, scene) {
   }
   // light dapples drifting under the surface (pixel glints, periodic)
   for (let i = 0; i < 70; i++) {
-    const x = ((hash2(i, 1, 4) * W + u * 40 * (hash2(i, 2, 4) < 0.5 ? 1 : 2)) % W + W) % W;
+    const x = hash2(i, 1, 4) * W + Math.sin(TAU * (u + hash2(i, 2, 4))) * 5; // sways and returns: seamless
     const y = top + 3 + Math.floor(hash2(i, 3, 4) * h * 0.35);
     const a = 0.5 + 0.5 * Math.sin(TAU * (u * (1 + (i % 3)) + hash2(i, 5, 4)));
     g.globalAlpha = 0.25 + 0.45 * a;
@@ -126,7 +126,7 @@ function drawUnderwater(g, W, H, u, P, rows, scene) {
   // schools
   for (const r of rows) {
     const y = top + r.y * h;
-    const base = ((u * r.per * r.dir) % r.per + r.per) % r.per;
+    const base = ((u * r.per * r.dir + r.x0) % r.per + r.per) % r.per;
     for (let x0 = base - r.per; x0 < W + r.per; x0 += r.per) {
       for (let j = 0; j < r.n; j++) {
         const c = r.c[j % r.c.length];

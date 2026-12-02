@@ -184,7 +184,10 @@ export function drawWobble(ctx, src, dx, dy, t, amp = 1, band = 4, speed = 1.3, 
 // ------------------------------------------------------------------ light
 
 // Fan of soft dithered light shafts from a virtual sun above the screen (draw with 'lighter').
+// [round35] ART RULE: no light-ray fans / god rays anywhere. Every biome's underwater shafts come from here, so this
+// returns a transparent layer of the same size (callers still blit it; caustics and bubbles carry the underwater light).
 export function makeRays(w, h, o = {}) {
+  if (!o.allow) { const c = makeCanvas(Math.max(1, Math.abs(w | 0)), Math.max(1, Math.abs(h | 0))); return c; }
   const { seed = 1, count = 9, sunX = w * 0.7, sunY = -h * 0.9, minW = 5, maxW = 24, len = 0.85, color = '#ffffff', alpha = 0.55, levels = 6, x0 = -w * 0.08, x1 = w * 1.08, grow = 1.3 } = o;
   const r = new RNG(seed);
   const acc = new Float32Array(w * h);

@@ -3,7 +3,7 @@
 // halos have ROUNDED pixel corners now (quarter pixel circles in HUD units), never stepped notches.
 //
 //   pxFrame(ctx, x, y, w, h, o)        a rounded-corner panel drawn with a handful of fillRects (cheap, no cache).
-//                                      o: {u (pixel unit), step (corner radius 1..3 -> 2/4/6 units), ink, rim [light, mid, dark],
+//                                      o: {u (pixel unit), step (corner radius 1..3 -> 3/6/9 units), ink, rim [light, mid, dark],
 //                                      fill [top, mid, bottom] bands, bevel (0 = none), alpha}
 //   pxHalo(ctx, cx, cy, w, h, col, a)  a rounded halo (3 nested rounded rects, fading)
 //   pxDiamond(ctx, cx, cy, r, col, o)  a pixel diamond badge (rarity pips, charge pips)
@@ -36,7 +36,7 @@ export const unitOf = (S) => Math.max(1, Math.round(S));
 // [round35] A ROUNDED pixel panel (was stepped): every corner is a quarter pixel circle in HUD units (step 1 -> radius
 // 2 units, 2 -> 4, 3 -> 6), a 1-unit ink outline, three flat bands clipped to the rounded inside, a light rim tracing
 // the top / left curve and a shade rim on the bottom / right. Still a handful of fillRects per call (no cache).
-const STEP_R = [0, 2, 4, 6];
+const STEP_R = [0, 3, 6, 9]; // [round35] rounder (capped at half the short side: small plates become capsules)
 function rowRuns(h, u, R, fn) {
   // fn(yy, insetPx) per pixel row of a rounded rect of radius R units (unit-grid insets)
   const CI = cornerInsets(R);

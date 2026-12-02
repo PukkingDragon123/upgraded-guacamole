@@ -26,6 +26,7 @@
 // scrollY (old-style scroll value, for parallax), open (zoomed ocean view active).
 
 import { clamp, clamp01, damp, lerp } from '../core/math.js';
+import { cornerInsets, pixelGradient } from '../ui/aero.js'; // [round35] rounded, banded cinema bars
 
 // [phase9:scale] zoomed back out: ~2x by default (scenery stays pixel-exact at the 2x hi-res pass), 1.5x .. 3.5x range
 export const ZOOM = { min: 1.5, max: 3.5, def: 2 };
@@ -454,16 +455,29 @@ export class Camera {
     const W = this.W, H = this.H;
     const h = Math.round(H * 0.11 * this.bars);
     if (h < 1) return;
-    // glossy Frutiger Aero cinema bars: deep sky glass with a bright specular edge facing the action
-    for (const [y0, edge] of [[0, h - 1], [H - h, H - h]]) {
-      const g = ctx.createLinearGradient(0, y0, 0, y0 + h);
-      g.addColorStop(0, y0 ? '#1c7fc4' : '#0a3f6e'); g.addColorStop(1, y0 ? '#0a3f6e' : '#1c7fc4');
-      ctx.fillStyle = g;
+    // glossy Frutiger Aero cinema bars: deep sky glass with a bright specular edge facing the action.
+    // [round35] banded pixel shading (no smooth gradient) and ROUNDED inner corners: the view between the bars reads as
+    // a rounded pixel window (quarter-circle corner pieces in the bar colour, the light edge following the curve)
+    const Rc = Math.max(0, Math.min(h, Math.round(14 * (H / 540))));
+    const CI = cornerInsets(Rc);
+    for (const [y0, edge, top] of [[0, h - 1, true], [H - h, H - h, false]]) {
+      ctx.fillStyle = pixelGradient(ctx, 0, y0, 0, y0 + h, top ? [[0, '#0a3f6e'], [1, '#1c7fc4']] : [[0, '#1c7fc4'], [1, '#0a3f6e']], 4);
       ctx.fillRect(0, y0, W, h);
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.fillRect(0, y0 + Math.round(h * (y0 ? 0.08 : 0.5)), W, Math.max(1, Math.round(h * 0.35)));
+      ctx.fillRect(0, y0 + Math.round(h * (top ? 0.5 : 0.08)), W, Math.max(1, Math.round(h * 0.35)));
+      // the corner pieces just past the bar's inner edge
+      const inner = top ? '#1c7fc4' : '#1c7fc4';
+      for (let j = 0; j < Rc; j++) {
+        const k = CI[j];
+        if (!k) continue;
+        const yy = top ? h + j : H - h - 1 - j;
+        ctx.fillStyle = inner; ctx.fillRect(0, yy, k, 1); ctx.fillRect(W - k, yy, k, 1);
+        ctx.fillStyle = 'rgba(190,240,255,0.85)';
+        const run = Math.max(1, (j + 1 < Rc ? k - CI[j + 1] : k));
+        ctx.fillRect(k - run, yy, run, 1); ctx.fillRect(W - k, yy, run, 1);
+      }
       ctx.fillStyle = 'rgba(190,240,255,0.85)';
-      ctx.fillRect(0, edge, W, 1);
+      ctx.fillRect(CI[0] ? CI[0] : 0, edge, W - 2 * (CI[0] || 0), 1);
     }
   }
 

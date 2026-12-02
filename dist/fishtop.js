@@ -28467,8 +28467,11 @@ void main() {
     return { x, y, w, h };
   }
   function pixelRectPath(ctx3, x, y, w, h, r) {
-    const W11 = Math.round(w), H8 = Math.round(h);
     ctx3.beginPath();
+    pixelRectSubpath(ctx3, x, y, w, h, r);
+  }
+  function pixelRectSubpath(ctx3, x, y, w, h, r) {
+    const W11 = Math.round(w), H8 = Math.round(h);
     if (W11 < 2 || H8 < 2) {
       ctx3.rect(x, y, w, h);
       return;
@@ -33126,7 +33129,7 @@ kmlmk..
         kelp: ["#b8e860", "#6cc23a", "#3a8a2a", "#1f5a22"]
       };
       unitOf = (S15) => Math.max(1, Math.round(S15));
-      STEP_R = [0, 2, 4, 6];
+      STEP_R = [0, 3, 6, 9];
     }
   });
 
@@ -33521,6 +33524,10 @@ kmlmk..
     }
   }
   function makeRays(w, h, o = {}) {
+    if (!o.allow) {
+      const c = makeCanvas(Math.max(1, Math.abs(w | 0)), Math.max(1, Math.abs(h | 0)));
+      return c;
+    }
     const { seed = 1, count = 9, sunX = w * 0.7, sunY = -h * 0.9, minW = 5, maxW = 24, len = 0.85, color = "#ffffff", alpha = 0.55, levels = 6, x0 = -w * 0.08, x1 = w * 1.08, grow: grow3 = 1.3 } = o;
     const r = new RNG(seed);
     const acc2 = new Float32Array(w * h);
@@ -49062,6 +49069,7 @@ kmlmk..
     });
   }
   function sunRays(R8, seed = 1, n2 = 22) {
+    if (n2 !== -1) return memo2("rays0|" + R8, () => makeCanvas(R8 * 2 + 1, R8 * 2 + 1));
     return memo2("rays|" + R8 + "|" + seed + "|" + n2, () => {
       const r = new RNG(seed);
       const rays = Array.from({ length: n2 }, () => [r.float(0, TAU), r.float(0.012, 0.05), r.float(0.4, 1)]);
@@ -63619,7 +63627,7 @@ kmlmk..
           }
           this.drawSnow(ctx3, v, 0.55, 44, 2, 0.7);
           const tz = L4.zones.find((q) => q.id === "twilight" && q.deep);
-          if (tz && v.y0 < tz.y1) {
+          if (false) {
             ctx3.globalCompositeOperation = "lighter";
             const len = tz.y1 - H8;
             for (let i = 0; i < 7; i++) {
@@ -79887,6 +79895,7 @@ kmlmk..
   var init_camera = __esm({
     "src/game/camera.js"() {
       init_math();
+      init_aero();
       ZOOM = { min: 1.5, max: 3.5, def: 2 };
       ZOOM_V = 9;
       CINE_K = 0.5;
@@ -80355,16 +80364,28 @@ kmlmk..
           const W11 = this.W, H8 = this.H;
           const h = Math.round(H8 * 0.11 * this.bars);
           if (h < 1) return;
-          for (const [y0, edge] of [[0, h - 1], [H8 - h, H8 - h]]) {
-            const g = ctx3.createLinearGradient(0, y0, 0, y0 + h);
-            g.addColorStop(0, y0 ? "#1c7fc4" : "#0a3f6e");
-            g.addColorStop(1, y0 ? "#0a3f6e" : "#1c7fc4");
-            ctx3.fillStyle = g;
+          const Rc = Math.max(0, Math.min(h, Math.round(14 * (H8 / 540))));
+          const CI = cornerInsets(Rc);
+          for (const [y0, edge, top] of [[0, h - 1, true], [H8 - h, H8 - h, false]]) {
+            ctx3.fillStyle = pixelGradient(ctx3, 0, y0, 0, y0 + h, top ? [[0, "#0a3f6e"], [1, "#1c7fc4"]] : [[0, "#1c7fc4"], [1, "#0a3f6e"]], 4);
             ctx3.fillRect(0, y0, W11, h);
             ctx3.fillStyle = "rgba(255,255,255,0.18)";
-            ctx3.fillRect(0, y0 + Math.round(h * (y0 ? 0.08 : 0.5)), W11, Math.max(1, Math.round(h * 0.35)));
+            ctx3.fillRect(0, y0 + Math.round(h * (top ? 0.5 : 0.08)), W11, Math.max(1, Math.round(h * 0.35)));
+            const inner = top ? "#1c7fc4" : "#1c7fc4";
+            for (let j = 0; j < Rc; j++) {
+              const k = CI[j];
+              if (!k) continue;
+              const yy = top ? h + j : H8 - h - 1 - j;
+              ctx3.fillStyle = inner;
+              ctx3.fillRect(0, yy, k, 1);
+              ctx3.fillRect(W11 - k, yy, k, 1);
+              ctx3.fillStyle = "rgba(190,240,255,0.85)";
+              const run38 = Math.max(1, j + 1 < Rc ? k - CI[j + 1] : k);
+              ctx3.fillRect(k - run38, yy, run38, 1);
+              ctx3.fillRect(W11 - k, yy, run38, 1);
+            }
             ctx3.fillStyle = "rgba(190,240,255,0.85)";
-            ctx3.fillRect(0, edge, W11, 1);
+            ctx3.fillRect(CI[0] ? CI[0] : 0, edge, W11 - 2 * (CI[0] || 0), 1);
           }
         }
         drawFlash(ctx3) {
@@ -94236,7 +94257,7 @@ Water-droplet money from fish and your tank.`;
           if (st.mode === "ring") q = i / n2 * P7.L;
           else q = n2 === 1 ? P7.L / 2 : ln / 2 + i / (n2 - 1) * (P7.L - ln);
           const p = path.at(q);
-          title3.fish.push({ g, s, x: p.x, y: p.y, a: p.a, li, order: order2++, ph: hash2(li * 7 + si, i, 5), path, q, ring: st.mode === "ring" ? { L: P7.L } : null });
+          title3.fish.push({ g, s, x: p.x, y: p.y, a: p.a, li, order: order2++, ph: hash2(li * 7 + si, i, 5), path, q, ring: st.mode === "ring" ? { L: P7.L, n: n2 } : null });
           L4.n++;
         }
       });
@@ -94259,19 +94280,21 @@ Water-droplet money from fish and your tank.`;
     const W11 = T5.weight;
     const li = T5.letters.findIndex((L4) => L4.i === f.li);
     const Lt = T5.letters[li];
-    let x = f.x, y = f.y, a = f.a;
+    let x = f.x, y = f.y, a = f.a, fph = f.ph;
     if (f.ring && o.ringSpin !== 0) {
-      const p = f.path.at(((f.q + t * 0.55 * (o.speed ?? 1)) % f.ring.L + f.ring.L) % f.ring.L);
+      const adv = o.loop ? t / o.loop * (f.ring.L / f.ring.n) : t * 0.55 * (o.speed ?? 1);
+      const p = f.path.at(((f.q + adv) % f.ring.L + f.ring.L) % f.ring.L);
       x = p.x;
       y = p.y;
       a = p.a;
+      if (o.loop) fph = ((f.q + adv) / f.ring.L % 1 + 1) % 1;
     }
-    const ph = f.ph * TAU, n2 = [-Math.sin(a), Math.cos(a)];
-    const bob = Math.sin(t * 2.1 + ph) * 0.07 * W11, surge = Math.sin(t * 1.3 + ph * 1.7) * 0.06 * W11;
+    const ph = fph * TAU, n2 = [-Math.sin(a), Math.cos(a)];
+    const bob = Math.sin(t * wq(2.1, o) + ph) * 0.07 * W11, surge = Math.sin(t * wq(1.3, o) + ph * 1.7) * 0.06 * W11;
     x += n2[0] * bob + Math.cos(a) * surge;
     y += n2[1] * bob + Math.sin(a) * surge;
-    if (f.upright) y += Math.sin(t * 1.6 + ph) * 0.08 * W11;
-    a += f.upright ? 0 : Math.sin(t * 1.7 + ph * 1.3) * 0.06;
+    if (f.upright) y += Math.sin(t * wq(1.6, o) + ph) * 0.08 * W11;
+    a += f.upright ? 0 : Math.sin(t * wq(1.7, o) + ph * 1.3) * 0.06;
     let vis = 1, flying = 0;
     if (o.assemble !== false) {
       const d0 = li * ASM.letter + f.order % 6 * ASM.fish;
@@ -94307,7 +94330,7 @@ Water-droplet money from fish and your tank.`;
         return { x: nx, y: ny, a: a + angleDiff(a, ta) * smoothstep(0, 0.35, w), vis, flying, speed: w };
       }
     }
-    return { x, y, a, vis, flying, speed: 0 };
+    return { x, y, a, vis, flying, speed: 0, ph: fph };
   }
   function pickBreaker(T5, k) {
     const list = T5.breakers || (T5.breakers = T5.fish.filter((f) => !f.upright && !f.ring));
@@ -94331,7 +94354,7 @@ Water-droplet money from fish and your tank.`;
       const p = P7.at(q);
       const k = i / (n2 - 1);
       const amp = 0.16 * W11 * smoothstep(0.02, 0.3, k);
-      const w = Math.sin(q * 0.9 - t * 4.2 + E.ph * TAU) * amp;
+      const w = Math.sin(q * 0.9 - t * wq(4.2, o) + E.ph * TAU) * amp;
       pts.push({ x: p.x - Math.sin(p.a) * w, y: p.y + Math.cos(p.a) * w });
     }
     return pts;
@@ -94479,7 +94502,7 @@ Water-droplet money from fish and your tank.`;
         const [sx2, sy2] = U2(p.x, p.y);
         return { x: sx2, y: sy2 };
       });
-      drawFishRig(ctx3, E.g.c, { x: chain2[0].x, y: chain2[0].y, chain: chain2, scale: E.s * scale, time, swimPhase: time * 1.1, noCull: true, pri: 3 });
+      drawFishRig(ctx3, E.g.c, { x: chain2[0].x, y: chain2[0].y, chain: chain2, scale: E.s * scale, time, swimPhase: time * (o.loop ? Math.round(1.1 * o.loop) / o.loop : 1.1), noCull: true, pri: 3 });
     }
     const list = [];
     for (const f of T5.fish) {
@@ -94497,7 +94520,8 @@ Water-droplet money from fish and your tank.`;
       ox = P7.m[0] * lx + P7.m[2] * ly;
       oy = P7.m[1] * lx + P7.m[3] * ly;
       const [sx2, sy2] = U2(st.x, st.y);
-      const sw = time * (0.9 + f.ph * 0.4) + f.ph + st.speed * time * 1.5;
+      const rate = 0.9 + f.ph * 0.4;
+      const sw = o.loop ? time * (f.ring ? 1 : Math.max(1, Math.round(rate * o.loop))) / o.loop + (st.ph ?? f.ph) : time * rate + f.ph + st.speed * time * 1.5;
       drawFishRig(ctx3, g.c, {
         x: sx2 - ox,
         y: sy2 - oy,
@@ -94527,7 +94551,7 @@ Water-droplet money from fish and your tank.`;
     scratch5.setTransform(1, 0, 0, 1, 0, 0);
     return r.ready;
   }
-  var GLYPHS4, SIZE_K, FISH_TITLE_SPECIES, GEO, DEFAULT, defaultTitle, ASM, scratch5;
+  var GLYPHS4, SIZE_K, FISH_TITLE_SPECIES, GEO, DEFAULT, defaultTitle, ASM, wq, scratch5;
   var init_fishtitle = __esm({
     "src/gfx/fishtitle.js"() {
       init_fishrig();
@@ -94572,6 +94596,7 @@ Water-droplet money from fish and your tank.`;
       DEFAULT = null;
       defaultTitle = () => DEFAULT || (DEFAULT = buildFishTitle("FISHTOP"));
       ASM = { letter: 0.17, fish: 0.055, dur: 1.35, eel: 1.9 };
+      wq = (w, o) => o.loop ? TAU * Math.max(1, Math.round(w * o.loop / TAU)) / o.loop : w;
       scratch5 = null;
     }
   });
@@ -98851,7 +98876,7 @@ void main() {
             gl2.uniform3fv(P7.u.u_causCol, hex3(look.causticColor || "#2a3a30"));
             gl2.uniform1f(P7.u.u_time, this.time);
             const day = env.daylight ?? 1;
-            gl2.uniform4f(P7.u.u_fx, look.sparkle ?? 0.8, look.bloom ?? 0.3, (look.pattern ?? 0.4) * (0.6 + pal3.caustics * 0.6), (look.rays ?? pal3.rays) * (0.3 + 0.7 * day));
+            gl2.uniform4f(P7.u.u_fx, look.sparkle ?? 0.8, look.bloom ?? 0.3, (look.pattern ?? 0.4) * (0.6 + pal3.caustics * 0.6), 0 * (look.rays ?? pal3.rays) * (0.3 + 0.7 * day));
             gl2.uniform3fv(P7.u.u_glossCol, hex3(look.glossColor || pal3.caustic || "#ffffff"));
             gl2.uniform3fv(P7.u.u_rayCol, hex3(look.rayColor || pal3.ray));
             gl2.uniform3fv(P7.u.u_deepCol, hex3(look.deepColor || pal3.deep));
@@ -98870,6 +98895,1013 @@ void main() {
     }
   });
 
+  // src/game/menuscene.js
+  function gullModel(phase) {
+    const m = new VoxelModel(15, 9, 27);
+    const W11 = m.color("#ffffff", { spec: 0.4 }), G = m.color("#c8d6e4", { spec: 0.3 }), K2 = m.color("#2a3442"), O = m.color("#ffb12a", { spec: 0.6 });
+    m.ellipsoid(7, 4, 13, 5.5, 2.2, 2.2, W11);
+    m.ellipsoid(11.5, 5, 13, 2.2, 2, 1.8, W11);
+    m.box(13, 4, 13, 14, 5, 13, O);
+    m.set(12, 6, 12, K2);
+    m.set(12, 6, 14, K2);
+    m.box(1, 4, 12, 2, 5, 14, G);
+    const wy = [3, 0, -2][phase];
+    for (let side = -1; side <= 1; side += 2) {
+      for (let k = 1; k <= 12; k++) {
+        const z = 13 + side * (2 + k);
+        const y = Math.round(4 + wy * k / 6 + (phase === 0 ? 0 : 0));
+        const x0 = 5 + Math.round(k * 0.15), x1 = x0 + Math.max(1, 4 - Math.floor(k / 4));
+        for (let x = x0; x <= x1; x++) if (y >= 0 && y < 9) m.set(x, y, z, k > 9 ? K2 : G);
+      }
+    }
+    return m;
+  }
+  function createMenuScene(o = {}) {
+    return new MenuScene(o);
+  }
+  var DEG11, add33, sub33, scl32, dot33, mix33, norm34, hexLin2, BOAT_YAW, ISLAND_AT, ISLAND2_AT, BOBBER2, GROUPER_AT, GROUPER_WU, SPRITE_YAW, MENU_SUN, STAND_GUESS, CAST, JUMP_IDS, CAM_OPEN, CAM_REST, CAM_DIVE, CAM_SKY, ROD_YAW, RP, HR, MenuScene;
+  var init_menuscene = __esm({
+    "src/game/menuscene.js"() {
+      init_canvas();
+      init_math();
+      init_rng();
+      init_voxel();
+      init_voxgl();
+      init_character();
+      init_seal();
+      init_boatmodels();
+      init_fishrig();
+      init_spritecache();
+      init_fishart();
+      init_species();
+      init_watersim();
+      init_intro3d();
+      DEG11 = Math.PI / 180;
+      add33 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+      sub33 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+      scl32 = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+      dot33 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      mix33 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+      norm34 = (v) => {
+        const l = Math.hypot(v[0], v[1], v[2]) || 1;
+        return [v[0] / l, v[1] / l, v[2] / l];
+      };
+      hexLin2 = (h) => {
+        const v = parseInt(h.replace("#", ""), 16);
+        return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255].map((c) => c * c);
+      };
+      BOAT_YAW = 1.92;
+      ISLAND_AT = [1150, 0, -5200];
+      ISLAND2_AT = [-3900, 0, -8600];
+      BOBBER2 = [52, 0, -170];
+      GROUPER_AT = [-40, 1, -62];
+      GROUPER_WU = 5.5;
+      SPRITE_YAW = 180;
+      MENU_SUN = norm34([-0.62, 0.62, -0.48]);
+      STAND_GUESS = [0, 8, 0];
+      CAST = { period: 15, reel: 11.2, cast: 12.6, land: 13.5 };
+      JUMP_IDS = ["honk", "koi", "parrot", "betta", "gourami", "zebrafish", "puffer"];
+      CAM_OPEN = [-30, 15, 200, -40, 30, -300, 44];
+      CAM_REST = [-12, 24, 84, -30, 18, -200, 38];
+      CAM_DIVE = [36, 18, -112, 52, -1, -170, 44];
+      CAM_SKY = [30, 150, -520, 120, 210, -2600, 50];
+      ROD_YAW = -52;
+      RP = 48;
+      HR = (dy = 0, dz = 0) => [-8.2, 9.6 + dy, 5.6 + dz];
+      if (typeof registerPose === "function") {
+        registerPose("menuwait", { n: 8, dur: 3.6, loop: true, fn: (u) => {
+          const b = Math.sin(u * TAU), c = Math.sin(u * TAU * 2 + 1);
+          return {
+            noRod: false,
+            off: [0, -0.12 + 0.12 * c, 0],
+            spine: [4 + b, 2 * b, 0],
+            neck: [3 + c, 5 * b, 0],
+            handR: HR(0.25 * c),
+            handL: "fore",
+            rod: { pitch: RP + 3 * b, yaw: ROD_YAW, bend: 0.16 + 0.07 * c },
+            knL: [4 + c, 0, 0],
+            knR: [4 + c, 0, 0],
+            hipL: [0, 0, 5],
+            hipR: [0, 0, -5]
+          };
+        } });
+        registerPose("menureel", { n: 8, dur: 0.6, loop: true, fn: (u, i) => {
+          const c = Math.sin(u * TAU);
+          return { noRod: false, off: [0, -0.2 + 0.2 * c, 0], spine: [7, 0, 0], neck: [2, 0, 0], handR: HR(0.2, 0.4), handL: "knob", rod: { pitch: RP - 8, yaw: ROD_YAW, crank: i, bend: 0.32 }, knL: [6, 0, 0], knR: [6, 0, 0], hipL: [0, 0, 5], hipR: [0, 0, -5] };
+        } });
+        const K2 = [
+          { r: RP, h: HR(), sp: 3, b: 0.12 },
+          { r: 92, h: HR(3.6, -1.8), sp: -4, b: 0 },
+          { r: 130, h: HR(6.6, -4.6), sp: -9, b: -0.1 },
+          { r: 154, h: HR(7.6, -6.6), sp: -11, b: -0.28 },
+          { r: 80, h: HR(5.2, 0.2), sp: 7, b: -0.42 },
+          { r: 34, h: HR(1.2, 2), sp: 12, b: 0.32 },
+          { r: 38, h: HR(0.6, 1.6), sp: 9, b: 0.18 },
+          { r: RP - 4, h: HR(0, 0.6), sp: 5, b: 0.14 }
+        ];
+        registerPose("menucast", { n: 8, dur: 0.8, loop: false, fn: (u, i) => {
+          const k = K2[i];
+          return {
+            noRod: false,
+            spine: [k.sp, 0, 0],
+            neck: [-k.sp * 0.5, 0, 0],
+            handR: k.h,
+            handL: "fore",
+            rod: { pitch: k.r, yaw: k.r > 90 ? -ROD_YAW : ROD_YAW, bend: k.b },
+            // back over the RIGHT shoulder
+            hipL: [i >= 4 ? -10 : 4, 0, 5],
+            hipR: [i >= 4 ? 6 : -6, 0, -5],
+            knL: [i >= 4 ? 10 : 2, 0, 0],
+            knR: [i >= 4 ? 6 : 10, 0, 0]
+          };
+        } });
+      }
+      MenuScene = class {
+        constructor(o = {}) {
+          this.o = o;
+          this.look = o.look || null;
+          this.A = {};
+          this.ready = false;
+          this.bootT = 0;
+          this.rng = new RNG(35);
+          const D2 = o.dev || {};
+          this.cfg = { yaw: D2.yaw ?? SPRITE_YAW, rest: D2.rest || CAM_REST, bobber: D2.bobber || BOBBER2, sun: D2.sun ? norm34(D2.sun) : MENU_SUN, grouper: D2.grouper || GROUPER_AT, leap: D2.leap || [[-58, -1, -235], [-20, -1, -228], 19] };
+          this.resize(o.W || 960, o.H || 540);
+          this.tasks = this.buildTasks();
+          this.total = this.tasks.length;
+        }
+        get gl() {
+          return !!this.E;
+        }
+        resize(W11, H8) {
+          W11 = Math.max(64, Math.round(W11));
+          H8 = Math.max(64, Math.round(H8));
+          if (W11 === this.W && H8 === this.H) return;
+          this.W = W11;
+          this.H = H8;
+          this.u = H8 / 540;
+          if (this.E) this.E.resize(W11, H8);
+          this.atlasC || (this.atlasC = makeCanvas(2048, 1024));
+          this.atlasG || (this.atlasG = ctxOf(this.atlasC));
+          this.spriteS = null;
+        }
+        // ---------------------------------------------------------------------------------- progressive assets
+        buildTasks() {
+          const out = [];
+          const add11 = (name, fn) => out.push({ name, fn });
+          add11("gl", () => {
+            this.E = createVoxGL(this.W, this.H, { lowPower: !!this.o.lowPower });
+            if (this.E?.software && !this.o.lowPower && !this.o.hq) {
+              this.E.dispose();
+              this.E = createVoxGL(this.W, this.H, { lowPower: true });
+            }
+          });
+          add11("island", () => this.buildIsland());
+          add11("props", () => this.buildProps());
+          add11("boat", () => this.buildBoat());
+          add11("bits", () => this.buildBits());
+          add11("fish", () => this.buildFish());
+          add11("grouper", () => {
+            try {
+              warmGrouper(64, ["idle"]);
+            } catch (e) {
+            }
+          });
+          add11("grouper2", () => {
+            try {
+              warmGrouper(64, ["wave", "look"]);
+            } catch (e) {
+            }
+          });
+          add11("char", () => this.warmCharacter());
+          add11("fishwarm", () => this.warmFish());
+          return out;
+        }
+        // Spend about budgetMs on assets; returns the progress 0..1.
+        build(budgetMs3 = 12) {
+          const t02 = performance.now();
+          while (this.tasks.length && performance.now() - t02 < budgetMs3) {
+            const job = this.tasks[0];
+            let again = false;
+            try {
+              again = job.fn() === "again";
+            } catch (e) {
+              console.warn("menu scene asset " + job.name, e);
+            }
+            if (!again) this.tasks.shift();
+            else if (performance.now() - t02 > budgetMs3 * 0.6) break;
+          }
+          if (!this.tasks.length) this.ready = true;
+          return this.progress();
+        }
+        progress() {
+          return this.ready ? 1 : clamp012(1 - this.tasks.length / Math.max(1, this.total) + (this.tasks[0]?.name === "char" ? clamp012((this.warmN || 0) / 30) * 0.08 : 0));
+        }
+        mesh(model, o) {
+          return this.E ? this.E.mesh(model, o) : null;
+        }
+        buildIsland() {
+          if (!this.E) return;
+          const I = islandModel2();
+          const { NX: NX3, NZ: NZ3, NY: NY3, vox } = ISLE;
+          this.isle = I;
+          this.A.isle = this.mesh(I.m, { scale: vox, origin: [NX3 / 2, 0, NZ3 / 2] });
+          this.E.heightmap(I.hmap, NX3, NZ3, [ISLAND_AT[0] - NX3 / 2 * vox, ISLAND_AT[2] - NZ3 / 2 * vox, NX3 * vox, NZ3 * vox], [NY3 * vox, 64]);
+        }
+        islePoint(at, xf, zf, s = 1) {
+          const { NX: NX3, NZ: NZ3, vox } = ISLE;
+          const x = Math.floor(xf * NX3), z = Math.floor(zf * NZ3);
+          const h = Math.max(0, this.isle?.at(x, z) ?? 0);
+          return [at[0] + (x - NX3 / 2) * vox * s, (h - ISLE.sink) * vox * s, at[2] + (z - NZ3 / 2) * vox * s];
+        }
+        buildProps() {
+          if (!this.E) return;
+          const P7 = this.A.props = { turbines: [], clouds: [] };
+          P7.tower = this.mesh(turbineModel(), { scale: 3.2, origin: [5.5, 0, 5.5] });
+          P7.rotor = this.mesh(rotorModel(), { scale: 3.2, origin: [30, 30, 2.5] });
+          for (const [xf, zf, s] of [[0.66, 0.36, 1.15], [0.75, 0.43, 1.1], [0.84, 0.5, 1.05], [0.4, 0.4, 1.05], [0.5, 0.62, 1], [0.58, 0.24, 0.95], [0.3, 0.6, 0.9]]) {
+            P7.turbines.push({ p: this.islePoint(ISLAND_AT, xf, zf), s, ph: xf * 7, yaw: 0.25 });
+          }
+          for (const [xf, zf] of [[0.62, 0.4], [0.45, 0.45], [0.75, 0.5]]) P7.turbines.push({ p: this.islePoint(ISLAND2_AT, xf, zf, 0.7), s: 0.8, ph: xf * 5, yaw: 0.25 });
+          P7.city = this.mesh(cityModel(), { scale: 3.4, origin: [22, 0, 22] });
+          P7.cityAt = this.islePoint(ISLAND_AT, 0.22, 0.5);
+          P7.globe = this.mesh(globeModel2(), { scale: 12, origin: [23.5, 23.5, 23.5] });
+          P7.globeAt = [-3600, 1500, -9800];
+          const cloudMeshes = [1, 2, 3, 4].map((s) => this.mesh(cloudModel2(s), { scale: 34, origin: [22, 0, 13] }));
+          const r = new RNG(135);
+          for (let i = 0; i < 14; i++) P7.clouds.push({ mesh: cloudMeshes[i % 4], p: [r.float(-9e3, 9e3), r.float(600, 2600), r.float(-14e3, -5600)], s: r.float(0.8, 1.6), yaw: r.float(-0.6, 0.6), v: r.float(18, 40) });
+          this.A.gulls = [0, 1, 2].map((ph) => this.mesh(gullModel(ph), { scale: 0.55, origin: [7, 4, 13] }));
+        }
+        buildBoat() {
+          if (!this.E) return;
+          const st = this.o.boat || {};
+          let T0 = null;
+          try {
+            T0 = buildBoatModel(st.tier | 0, null, null, st.parts || null);
+          } catch (e) {
+            try {
+              T0 = buildBoatModel(0, null, null, null);
+            } catch (e2) {
+              T0 = null;
+            }
+          }
+          if (!T0) return;
+          const piv = [T0.pivot[0], T0.wl ?? T0.pivot[1], T0.zc + 0.5];
+          const stand = T0.A?.stand || [T0.pivot[0] - 6, (T0.wl ?? 3) + 4, T0.zc];
+          this.A.boat = { mesh: this.mesh(T0.m, { origin: piv }), stand: sub33([stand[0] + 0.5, stand[1], stand[2] + 0.5], piv), T: T0 };
+        }
+        buildBits() {
+          if (!this.E) return;
+          this.A.bobber = this.mesh(bobberModel(), { scale: 0.6, origin: [4.5, 4, 4.5] });
+        }
+        buildFish() {
+          const make = (id2, len) => {
+            const sp = SPECIES_BY_ID?.[id2];
+            if (!sp) return null;
+            try {
+              const c = compiled(sp.look, null, sp.id);
+              if (c.kind === "chain") return null;
+              const g = rigGeom(c, { sw: 0, angle: 0, scale: 1, inflate: 0, still: true });
+              return { sp, c, gw: Math.max(8, g.w || 30), gh: Math.max(6, g.h || 20), len };
+            } catch (e) {
+              return null;
+            }
+          };
+          this.fish = JUMP_IDS.map((id2) => make(id2, id2 === "zebrafish" ? 7 : id2 === "koi" ? 13 : 10)).filter(Boolean);
+        }
+        // the angler's frames: the back view (idle + cast) at the sprite level this frame size needs, plus the swoop views
+        anglerLevel() {
+          if (this.spriteS) return this.spriteS;
+          const levels = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3];
+          const d = Math.hypot(this.cfg.rest[0] - STAND_GUESS[0], this.cfg.rest[1] - STAND_GUESS[1], this.cfg.rest[2] - STAND_GUESS[2]);
+          const want = this.H / 2 / Math.tan(this.cfg.rest[6] * DEG11 / 2) / d / 3.2;
+          let s = levels[levels.length - 1];
+          for (const l of levels) if (l >= want * 0.92) {
+            s = l;
+            break;
+          }
+          return this.spriteS = s;
+        }
+        warmCharacter() {
+          if (typeof warmCharacter !== "function") return void 0;
+          this.warmN = (this.warmN || 0) + 1;
+          const s = this.anglerLevel();
+          let done = true;
+          try {
+            done = warmCharacter(this.look, { poses: ["menuwait", "menucast", "menureel"], scale: s, yaw: this.cfg.yaw, ms: 8 });
+          } catch (e) {
+            done = true;
+          }
+          return !done && this.warmN < 400 ? "again" : void 0;
+        }
+        warmFish() {
+          if (!this.fish?.length) return void 0;
+          this.fishWarm = (this.fishWarm || 0) + 1;
+          const g = this.scratch || (this.scratch = ctxOf(makeCanvas(8, 8)));
+          const p0 = rigStats().pending;
+          for (const f of this.fish) for (const S15 of this.fishLevels(f)) {
+            try {
+              drawFishRig(g, f.c, { x: 4, y: 4, angle: 0, scale: S15, turn: 1, speed01: 0.6, time: 0, swimPhase: 0.2, tailPhase: 0.2, pri: 3, yawBase: 0, noCull: true });
+            } catch (e) {
+            }
+          }
+          return rigStats().pending !== p0 && this.fishWarm < 600 ? "again" : void 0;
+        }
+        fishLevels(f) {
+          const ppu = this.H / 2 / Math.tan(41 * DEG11 / 2);
+          return [140, 230].map((d) => this.quantS(Math.min(f.len * ppu / d, 520) / f.gw));
+        }
+        quantS(s) {
+          return Math.pow(1.25, Math.round(Math.log(Math.max(0.05, s)) / Math.log(1.25)));
+        }
+        // ---------------------------------------------------------------------------------- atlas
+        atlasBegin() {
+          const g = this.atlasG;
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.clearRect(0, 0, this.atlasC.width, this.atlasUsed || this.atlasC.height);
+          g.imageSmoothingEnabled = false;
+          this.ax = 0;
+          this.ay = 0;
+          this.ashelf = 0;
+          this.atlasUsed = 0;
+        }
+        atlasCell(w, h) {
+          w = Math.ceil(w) + 2;
+          h = Math.ceil(h) + 2;
+          const AW = this.atlasC.width, AH = this.atlasC.height;
+          if (w > AW || h > AH) return null;
+          if (this.ax + w > AW) {
+            this.ax = 0;
+            this.ay += this.ashelf;
+            this.ashelf = 0;
+          }
+          if (this.ay + h > AH) return null;
+          const c = { x: this.ax + 1, y: this.ay + 1, w: w - 2, h: h - 2 };
+          this.ax += w;
+          this.ashelf = Math.max(this.ashelf, h);
+          this.atlasUsed = Math.max(this.atlasUsed, this.ay + h);
+          return c;
+        }
+        uvOf(c) {
+          const AW = this.atlasC.width, AH = this.atlasC.height;
+          return [c.x / AW, c.y / AH, (c.x + c.w) / AW, (c.y + c.h) / AH];
+        }
+        // ---------------------------------------------------------------------------------- the world in time
+        swell(x, z, t) {
+          const f = (q) => {
+            try {
+              return swellAt(x, z, q, SWELLS.calm);
+            } catch (e) {
+              return { h: Math.sin(q * 1.6) * 0.5, dx: 0, dz: 0 };
+            }
+          };
+          if (!this.L) return f(t);
+          const u = t / this.L, a = f(t), b = f(t - this.L);
+          return { h: lerp(a.h, b.h, u), dx: lerp(a.dx, b.dx, u), dz: lerp(a.dz, b.dz, u) };
+        }
+        // an angular speed (rad/s) rounded to whole cycles per loop while rendering a loop
+        wq(w) {
+          return this.L ? TAU * Math.max(1, Math.round(w * this.L / TAU)) / this.L : w;
+        }
+        seaColours() {
+          if (this.seaCol) return this.seaCol;
+          let P7 = null;
+          try {
+            P7 = waterPalette("oscean", 1);
+          } catch (e) {
+            P7 = null;
+          }
+          const L4 = (h, k = 1) => hexLin2(h).map((c) => c * k);
+          this.seaCol = P7 ? { skyTop: [0.03, 0.24, 0.8], skyHor: mix33(L4(P7.horizon), [0.7, 0.9, 1], 0.55), deep: L4(P7.deep, 0.55), shallow: mix33(L4(P7.surface, 0.7), [0.04, 0.5, 0.6], 0.5) } : { skyTop: [0.03, 0.24, 0.8], skyHor: [0.7, 0.9, 1], deep: [0, 0.12, 0.34], shallow: [0.04, 0.5, 0.6] };
+          return this.seaCol;
+        }
+        boatMatrix(t) {
+          const s0 = this.swell(0, 0, t), sx2 = this.swell(10, 0, t), sz = this.swell(0, 10, t);
+          const roll = Math.atan2(sx2.h - s0.h, 10) * 0.9 + Math.sin(t * this.wq(1.1)) * 0.022;
+          const pitch = -Math.atan2(sz.h - s0.h, 10) * 0.9 + Math.sin(t * this.wq(0.8) + 1) * 0.012;
+          return M4.model([s0.dx * 0.4, s0.h * 0.7 - 0.6, s0.dz * 0.4], { yaw: BOAT_YAW, roll: pitch, pitch: roll });
+        }
+        // the recast cycle: 'idle' with the line out; reel the bobber in; 'cast' it out again
+        // waiting = the end of the cast held (rod out over the water); reel the bobber in; cast again
+        anglerPose(t) {
+          if (this.L) return { pose: "menuwait", pt: t, c: 0 };
+          const c = (t % CAST.period + CAST.period) % CAST.period;
+          if (c >= CAST.reel && c < CAST.cast) return { pose: "menureel", pt: c - CAST.reel, c };
+          if (c >= CAST.cast && c < CAST.cast + 0.8) return { pose: "menucast", pt: c - CAST.cast, c };
+          return { pose: "menuwait", pt: t, c };
+        }
+        bobberPos(t) {
+          const c = (t % CAST.period + CAST.period) % CAST.period;
+          const rod = this.rodTip || [6, 22, 0];
+          const sw = this.swell(this.cfg.bobber[0], this.cfg.bobber[2], t);
+          const rest = [this.cfg.bobber[0] + sw.dx * 0.4, sw.h * 0.8 + Math.sin(t * this.wq(3)) * 0.25, this.cfg.bobber[2] + sw.dz * 0.4];
+          if (this.L) {
+            rest[1] -= Math.max(0, Math.sin(t * this.wq(1.75))) ** 6 * 0.9;
+            return rest;
+          }
+          const nib = c > 6.2 && c < 7.4 ? Math.max(0, Math.sin((c - 6.2) * 11)) * 1.4 * (1 - (c - 6.2) / 1.2) : 0;
+          rest[1] -= nib;
+          if (c < CAST.reel) return rest;
+          if (c < CAST.cast) {
+            const k = ease.inOutQuad(clamp012((c - CAST.reel) / (CAST.cast - CAST.reel - 0.15)));
+            const near = [6, 1, -24];
+            const p = mix33(rest, near, Math.min(1, k * 1.25));
+            if (k > 0.8) return mix33(p, rod, (k - 0.8) / 0.2);
+            return p;
+          }
+          if (c < CAST.cast + 0.35) return rod;
+          if (c < CAST.land) {
+            const k = clamp012((c - CAST.cast - 0.35) / (CAST.land - CAST.cast - 0.35));
+            const p = mix33(rod, rest, ease.outQuad(k));
+            p[1] += Math.sin(k * Math.PI) * 42;
+            return p;
+          }
+          return rest;
+        }
+        splashTimes(t) {
+          if (this.L) return [];
+          const c = (t % CAST.period + CAST.period) % CAST.period, base = t - c;
+          return [base + CAST.land, base - CAST.period + CAST.land, base + 6.25, base + 6.82].filter((s) => t >= s && t - s < 1.6);
+        }
+        // leaping fish: deterministic events
+        jumpAt(k) {
+          const h1 = hash2(k, 1, 35), h2 = hash2(k, 2, 35), h311 = hash2(k, 3, 35);
+          const t02 = 3.2 + k * 5.6 + h1 * 2.2;
+          const x = lerp(-150, 210, h2), z = lerp(-300, -120, h311);
+          const dir = hash2(k, 4, 35) < 0.5 ? -1 : 1;
+          return { t0: t02, dur: 1.05 + h1 * 0.35, p0: [x, -1, z], p1: [x + dir * (34 + h2 * 18), -1, z + (h311 - 0.5) * 20], top: 15 + h311 * 12, f: this.fish?.[Math.floor(hash2(k, 5, 35) * (this.fish?.length || 1))] };
+        }
+        // the camera for scene time t
+        camera(t, o = {}) {
+          if (this.L) {
+            const r = this.cfg.rest, a = TAU * t / this.L, d2 = o.drift ?? 1;
+            const eye3 = [r[0] + Math.sin(a) * 2.4 * d2, r[1] + Math.sin(a * 2) * 0.35 * d2, r[2] - (1 - Math.cos(a)) * 1.6 * d2];
+            const target2 = [r[3] + Math.sin(a) * 1.6 * d2, r[4] + Math.sin(a + 1) * 0.4 * d2, r[5]];
+            return { eye: eye3, target: target2, fov: r[6], roll: Math.sin(a) * 0.35 * d2 * DEG11, near: 1.5, far: 42e3 };
+          }
+          const k0 = ease.inOutCubic(clamp012(t / 7.5));
+          const row3 = CAM_OPEN.map((v, i) => lerp(v, this.cfg.rest[i], k0));
+          let eye2 = row3.slice(0, 3), target = row3.slice(3, 6), fov = row3[6];
+          const d = o.drift ?? 1;
+          eye2 = add33(eye2, [Math.sin(t * 0.11) * 5 * d, Math.sin(t * 0.17 + 1) * 1.6 * d, Math.sin(t * 0.07) * 4 * d - (o.push || 0) * 18]);
+          target = add33(target, [Math.sin(t * 0.09 + 2) * 6 * d, Math.sin(t * 0.13) * 2 * d, 0]);
+          target = add33(target, [Math.sin(t * 0.9) * 0.35 * d, Math.sin(t * 1.3 + 0.5) * 0.25 * d, 0]);
+          let roll = Math.sin(t * 0.21) * 0.6 * d;
+          const sk = o.swoop || 0;
+          if (sk > 0) {
+            const sky = o.swoopKind === "sky";
+            const end = sky ? CAM_SKY : CAM_DIVE;
+            const e = ease.inOutCubic(sk);
+            const mid = sky ? [6, 62, -10] : [6, 44, 20];
+            const a = mix33(eye2, mid, e), b = mix33(mid, end.slice(0, 3), e);
+            eye2 = mix33(a, b, e);
+            target = mix33(target, end.slice(3, 6), sky ? ease.inOutQuad(sk) : e);
+            fov = lerp(fov, end[6], e);
+            roll *= 1 - e;
+            roll += Math.sin(sk * Math.PI) * (sky ? -4 : 6);
+          }
+          return { eye: eye2, target, fov, roll: roll * DEG11, near: 1.5, far: 42e3 };
+        }
+        // ---------------------------------------------------------------------------------- draw
+        render(ctx3, t, o = {}) {
+          if (!this.ready) return false;
+          this.L = o.loop || 0;
+          if (!this.E) {
+            this.drawFlat(ctx3, t);
+            return true;
+          }
+          const E = this.E;
+          const cam = this.cam = this.camera(t, o);
+          E.setCamera(cam);
+          const meshes = [], glass2 = [], bbs = [], lines = [], parts = [];
+          if (this.A.isle) {
+            meshes.push({ mesh: this.A.isle, model: M4.model([ISLAND_AT[0], -ISLE.sink * ISLE.vox, ISLAND_AT[2]]), reflect: true, k: [0.8, 0.8, 0, 1] });
+            meshes.push({ mesh: this.A.isle, model: M4.model([ISLAND2_AT[0], -ISLE.sink * ISLE.vox * 0.7, ISLAND2_AT[2]], { scale: 0.7, yaw: 2.6 }), reflect: true, k: [0.8, 0.8, 0, 1] });
+          }
+          const P7 = this.A.props;
+          if (P7) {
+            for (const tb of P7.turbines) {
+              meshes.push({ mesh: P7.tower, model: M4.model(tb.p, { scale: tb.s, yaw: tb.yaw }), reflect: true });
+              const hub = add33(tb.p, [Math.sin(tb.yaw) * 14 * tb.s, 63 * 3.2 * tb.s, Math.cos(tb.yaw) * 14 * tb.s]);
+              meshes.push({ mesh: P7.rotor, model: M4.model(hub, { scale: tb.s, yaw: tb.yaw, roll: t * (this.L ? TAU / this.L : 1.4) + tb.ph }), reflect: true });
+            }
+            if (P7.city) {
+              meshes.push({ mesh: P7.city, model: M4.model(P7.cityAt), reflect: true, k: [1.2, 1.4, 0.25, 1] });
+              glass2.push({ model: M4.model(add33(P7.cityAt, [0, 70, 0]), { scale: 105 }), tint: [0.55, 0.95, 1.1, 0.45], irid: 0.9, reflect: true });
+            }
+            if (P7.globe) {
+              meshes.push({ mesh: P7.globe, model: M4.model(P7.globeAt, { yaw: this.L ? 0.6 : t * 0.1, roll: 0.35 }), reflect: true, k: [1.2, 1.6, 0.2, 1] });
+              glass2.push({ model: M4.model(P7.globeAt, { scale: 300 }), tint: [0.45, 1, 0.6, 0.5], irid: 0.6, reflect: true });
+            }
+            for (const c of P7.clouds) {
+              const x = this.L ? c.p[0] : ((c.p[0] + t * c.v + 9e3) % 18e3 + 18e3) % 18e3 - 9e3;
+              meshes.push({ mesh: c.mesh, model: M4.model([x, c.p[1], c.p[2]], { scale: c.s, yaw: c.yaw }), reflect: false, k: [0.3, 0.5, 0, 1], tint: [1.04, 1.06, 1.12, 0] });
+            }
+          }
+          if (this.A.gulls) {
+            for (let i = 0; i < 4; i++) {
+              const R8 = 120 + i * 46, w = 0.16 + i * 0.03, a = this.L ? i * 1.7 + 0.22 * Math.sin(TAU * t / this.L + i) : t * w * (i % 2 ? -1 : 1) + i * 1.7;
+              const c = [lerp(-140, 160, i * 0.37 % 1), 62 + i * 18, -330 - i * 120];
+              const p = [c[0] + Math.cos(a) * R8, c[1] + Math.sin(t * this.wq(0.6) + i) * 6, c[2] + Math.sin(a) * R8 * 0.45];
+              const vx2 = -Math.sin(a) * (i % 2 ? -1 : 1), vz = Math.cos(a) * 0.45 * (i % 2 ? -1 : 1);
+              const beat = Math.sin(t * this.wq(0.7) + i * 2.1) > 0.55;
+              const ph = beat ? [0, 1, 2, 1][Math.floor(t * this.wq(9 * TAU) / TAU + i) % 4] : 1;
+              meshes.push({ mesh: this.A.gulls[ph], model: M4.model(p, { yaw: Math.atan2(-vz, vx2), roll: Math.cos(a) * 0.25 * (i % 2 ? -1 : 1) }), reflect: true, k: [1, 1, 0, 1] });
+            }
+          }
+          const B2 = this.A.boat;
+          const boatM = B2 ? this.boatMatrix(t) : null;
+          if (B2) meshes.push({ mesh: B2.mesh, model: boatM, reflect: true, k: [1, 1, 0, 1] });
+          this.atlasBegin();
+          this.drawAngler(t, boatM);
+          if (!this.L && this.cfg.grouper) this.drawGrouper(bbs, t);
+          this.drawJumps(bbs, parts, t);
+          const bp = this.bobberPos(t);
+          if (this.A.bobber) meshes.push({ mesh: this.A.bobber, model: M4.model(bp, { roll: Math.sin(t * this.wq(2)) * 0.2, scale: clamp(Math.hypot(bp[0], bp[2]) / 70, 0.35, 1.9) }), reflect: true, k: [1.2, 1, 0, 1] });
+          if (this.rodTip) {
+            const a = this.rodTip, pts = [];
+            const c = this.L ? 0 : (t % CAST.period + CAST.period) % CAST.period;
+            const flying = c > CAST.cast + 0.3 && c < CAST.land;
+            const sag = flying ? 1 : c > CAST.reel && c < CAST.cast ? 1.5 : 5;
+            for (let i = 0; i <= 20; i++) {
+              const k = i / 20;
+              const p = mix33(a, bp, k);
+              p[1] -= Math.sin(k * Math.PI) * sag * (1 - k * 0.3);
+              pts.push(...p);
+            }
+            lines.push({ pts: new Float32Array(pts), color: [1, 1, 1, 1] });
+          }
+          for (const s of this.splashTimes(t)) this.splashParts(parts, this.bobberRest(s), t - s, 0.7, s);
+          for (let i = 0; i < 26; i++) {
+            const h1 = hash2(i, 1, 9), h2 = hash2(i, 2, 9);
+            const nper = this.L ? Math.max(1, Math.round(this.L / (2.2 + h1 * 2.5))) : 0;
+            const per = this.L ? this.L / nper : 2.2 + h1 * 2.5, ph = (t / per + h2) % 1;
+            if (ph > 0.35) continue;
+            const k = Math.sin(ph / 0.35 * Math.PI);
+            let cyc = Math.floor(t / per + h2);
+            if (this.L) cyc = (cyc % nper + nper) % nper;
+            const x = lerp(-520, 120, hash2(i, cyc, 3)), z = lerp(-900, -160, hash2(cyc, i, 4));
+            parts.push({ x, y: 0.6, z, size: 2.2 + h1 * 2.5, r: 1.5, g: 1.5, b: 1.3, a: k * 0.9, kind: 2, spin: 0 });
+          }
+          E.atlas(this.atlasC, this.atlasUsed);
+          const post = this.postFx(t, cam, o);
+          const scene2 = {
+            cam,
+            time: (o.shaderTime ?? t) * (o.waterSpeed ?? 1),
+            under: false,
+            sunDir: this.cfg.sun,
+            lightDir: LIGHT2,
+            sunCol: SUN_COL,
+            ...this.seaColours(),
+            haze: 26e-6,
+            waterDens: 52e-4,
+            caustics: 1,
+            spriteExp: 1.06,
+            arcs: [0, 0, 0, 0],
+            water: true,
+            ripple: null,
+            meshes,
+            glass: glass2,
+            billboards: bbs,
+            particles: parts,
+            lines,
+            post
+          };
+          E.render(scene2);
+          ctx3.drawImage(E.canvas, 0, 0);
+          if (this.L) {
+            scene2.time = ((o.shaderTime ?? t) - this.L) * (o.waterSpeed ?? 1);
+            E.render(scene2);
+            const ga = ctx3.globalAlpha;
+            ctx3.globalAlpha = ga * (t / this.L);
+            ctx3.drawImage(E.canvas, 0, 0);
+            ctx3.globalAlpha = ga;
+          }
+          this.blitAngler(ctx3);
+          return true;
+        }
+        bobberRest(t) {
+          const sw = this.swell(this.cfg.bobber[0], this.cfg.bobber[2], t);
+          return [this.cfg.bobber[0] + sw.dx * 0.4, 0, this.cfg.bobber[2] + sw.dz * 0.4];
+        }
+        // deterministic splash: droplets thrown up + a little mist, age a (s), power k
+        splashParts(out, p, a, k, seed) {
+          if (a < 0 || a > 1.6) return;
+          const n2 = Math.round(10 + 14 * k);
+          for (let i = 0; i < n2; i++) {
+            const h1 = hash2(i, Math.floor(seed * 10), 21), h2 = hash2(i, 7, Math.floor(seed * 10)), h311 = hash2(i, 3, 5);
+            const ang = h1 * TAU, sp = (6 + h2 * 14) * k, up = (14 + h311 * 22) * Math.sqrt(k);
+            const life = 0.7 + h311 * 0.7;
+            if (a > life) continue;
+            const y = up * a - 30 * a * a;
+            if (y < -0.5 && a > 0.1) continue;
+            out.push({ x: p[0] + Math.cos(ang) * (1.5 * k + sp * a), y: 0.4 + y, z: p[2] + Math.sin(ang) * (1.5 * k + sp * a * 0.7), size: (0.35 + h2 * 0.8) * Math.sqrt(k + 0.3), r: 0.85, g: 1.05, b: 1.15, a: clamp012((life - a) / 0.3), kind: 0, spin: 0 });
+          }
+          if (a < 0.9) for (let i = 0; i < 4; i++) {
+            const h = hash2(i, 11, Math.floor(seed * 10));
+            out.push({ x: p[0] + (h - 0.5) * 4 * k, y: 1 + a * 4, z: p[2] + (hash2(i, 12, 3) - 0.5) * 3, size: (2.5 + h * 2.5) * k * (1 + a * 0.6), r: 1, g: 1, b: 1, a: 0.45 * (1 - a / 0.9), kind: 3, spin: 0 });
+          }
+        }
+        // The angler is composited in 2D over the GL frame (the nearest thing to the camera), so the bubble helmet stays truly
+        // translucent (the billboard pass would cut its glass away). drawAngler() poses it and finds the rod tip in the world
+        // (the line starts there); blitAngler() draws it after the 3D frame.
+        drawAngler(t, boatM) {
+          const E = this.E, B2 = this.A.boat;
+          this.anglerDraw = null;
+          if (!B2 || !boatM) return;
+          const st = B2.stand;
+          const sp = [boatM[12] + boatM[0] * st[0] + boatM[4] * st[1] + boatM[8] * st[2], boatM[13] + boatM[1] * st[0] + boatM[5] * st[1] + boatM[9] * st[2], boatM[14] + boatM[2] * st[0] + boatM[6] * st[1] + boatM[10] * st[2]];
+          const pr = E.project(sp);
+          if (!pr) return;
+          const s = this.anglerLevel();
+          const cw = Math.ceil(120 * s), ch = Math.ceil(110 * s);
+          const L4 = this.anglerLayer || (this.anglerLayer = ctxOf(makeCanvas(cw, ch)));
+          if (L4.canvas.width !== cw || L4.canvas.height !== ch) {
+            L4.canvas.width = cw;
+            L4.canvas.height = ch;
+            L4.imageSmoothingEnabled = false;
+          }
+          L4.setTransform(1, 0, 0, 1, 0, 0);
+          L4.clearRect(0, 0, cw, ch);
+          const { pose: pose3, pt } = this.anglerPose(t);
+          const cx = Math.round(cw * 0.5), fy = ch - Math.round(6 * s);
+          let A2 = null;
+          try {
+            A2 = drawCharacter(L4, cx, fy, { pose: pose3, t: pt, yaw: this.cfg.yaw, scale: s, look: this.look, shadow: false, id: "menu", hideBackFace: true });
+          } catch (e) {
+            A2 = null;
+          }
+          const ppu = E.ppu(pr[2]);
+          const r = ppu / 3.2 / s;
+          this.anglerDraw = { x: pr[0] - cx * r, y: pr[1] - fy * r, w: cw * r, h: ch * r, r };
+          const toW = (q) => add33(sp, add33(scl32(E.right, (q[0] - cx) / (3.2 * s)), scl32(E.upv, (fy - q[1]) / (3.2 * s))));
+          this.anglerAt = { pos: sp, top: A2?.head ? toW(A2.head) : add33(sp, [0, 20, 0]) };
+          if (A2?.rodTip) this.rodTip = toW(A2.rodTip);
+        }
+        blitAngler(ctx3) {
+          const D2 = this.anglerDraw;
+          if (!D2 || !this.anglerLayer) return;
+          const crisp2 = Math.abs(D2.r - 1) < 0.04;
+          const prev = ctx3.imageSmoothingEnabled;
+          ctx3.imageSmoothingEnabled = !crisp2;
+          if (crisp2) ctx3.drawImage(this.anglerLayer.canvas, Math.round(D2.x), Math.round(D2.y));
+          else ctx3.drawImage(this.anglerLayer.canvas, D2.x, D2.y, D2.w, D2.h);
+          ctx3.imageSmoothingEnabled = prev;
+        }
+        drawGrouper(bbs, t) {
+          const E = this.E;
+          const sw = this.swell(this.cfg.grouper[0], this.cfg.grouper[2], t);
+          const cp = [this.cfg.grouper[0] + Math.sin(t * 0.4) * 2, this.cfg.grouper[1] + sw.h * 0.8 + Math.sin(t * 1.3) * 0.5, this.cfg.grouper[2] + Math.cos(t * 0.33) * 1.5];
+          const pr = E.project(cp);
+          if (!pr) return;
+          const tgt = clamp(Math.round(E.ppu(pr[2]) * GROUPER_WU / 4) * 4, 12, 96);
+          const size = 64, sk = tgt / size, k = tgt / GROUPER_WU;
+          const cell = this.atlasCell(3.1 * tgt, 3.4 * tgt);
+          if (!cell) return;
+          const c = t % 19;
+          const anim = c > 9 && c < 11.2 ? "wave" : c > 15 && c < 17 ? "look" : "idle";
+          const cx = cell.x + cell.w / 2, by = cell.y + cell.h - 2;
+          try {
+            drawGrouper(this.atlasG, { x: cx, y: by, base: "bottom", t, size, k: sk, anim, mood: "happy", talk: 0, facing: 1, ride: 0, id: "menu", hover: false });
+          } catch (e) {
+          }
+          bbs.push({ pos: cp, w: cell.w / k, h: cell.h / k, ax: 0.5, ay: 2 / cell.h + 0.05, uv: this.uvOf(cell), reflect: false, wet: 0.4 });
+        }
+        // fish leaping out of the sea (sprite billboards seen from the camera's side) with splash droplets in and out
+        drawJumps(bbs, parts, t) {
+          if (!this.fish?.length) return;
+          if (this.L) {
+            const f = this.fish.find((q) => q.sp.id === "koi") || this.fish[0];
+            const [p0, p1, top] = this.cfg.leap;
+            const J2 = { t0: this.L * 0.14, dur: 1.15, p0, p1, top, f };
+            const a = t - J2.t0;
+            this.splashParts(parts, J2.p0, a, 1, 7.7);
+            this.splashParts(parts, J2.p1, a - J2.dur, 0.85, 8.3);
+            if (a >= 0 && a <= J2.dur) {
+              const u = a / J2.dur, p = mix33(J2.p0, J2.p1, u);
+              p[1] = 4 * J2.top * u * (1 - u) - 2;
+              const dir = norm34([J2.p1[0] - J2.p0[0], 4 * J2.top * (1 - 2 * u) / J2.dur * 0.25, J2.p1[2] - J2.p0[2]]);
+              this.fishBillboard(bbs, J2.f, p, dir, { phase: t * (Math.round(3 * this.L) / this.L), speed: 1 });
+            }
+            return;
+          }
+          const k0 = Math.max(0, Math.floor((t - 3.2 - 2.2) / 5.6));
+          for (let k = Math.max(0, k0 - 1); k <= k0 + 1; k++) {
+            const J2 = this.jumpAt(k);
+            const a = t - J2.t0;
+            if (a < -0.1 || a > J2.dur + 1.6) continue;
+            this.splashParts(parts, J2.p0, a, 1, J2.t0);
+            this.splashParts(parts, J2.p1, a - J2.dur, 0.85, J2.t0 + 0.5);
+            if (a < 0 || a > J2.dur || !J2.f) continue;
+            const u = a / J2.dur;
+            const p = mix33(J2.p0, J2.p1, u);
+            p[1] = 4 * J2.top * u * (1 - u) - 2;
+            const dir = norm34([J2.p1[0] - J2.p0[0], 4 * J2.top * (1 - 2 * u) / J2.dur * 0.25, J2.p1[2] - J2.p0[2]]);
+            this.fishBillboard(bbs, J2.f, p, dir, { phase: t * 3, speed: 1 });
+          }
+        }
+        fishBillboard(out, f, p, dir, o = {}) {
+          const E = this.E;
+          const pr = E.project(p);
+          if (!pr) return null;
+          const ppu = E.ppu(pr[2]);
+          const lenPx = f.len * ppu;
+          if (lenPx < 3 || pr[0] < -lenPx * 2 || pr[0] > this.W + lenPx * 2 || pr[1] < -lenPx * 2 || pr[1] > this.H + lenPx * 2) return null;
+          const S15 = this.quantS(Math.min(lenPx, 520) / f.gw);
+          const spx = f.gw * S15;
+          const cell = this.atlasCell(spx * 1.7 + 10, spx * 1.25 + 10);
+          if (!cell) return null;
+          const r = dot33(dir, E.right), u = dot33(dir, E.upv), tw = -dot33(dir, E.fwd);
+          const deg = Math.atan2(tw, r) / DEG11, ab = Math.abs(deg);
+          const Yc = ab <= 90 ? ab : 180 - ab;
+          const st = {
+            x: cell.x + cell.w / 2,
+            y: cell.y + cell.h / 2,
+            scale: S15,
+            turn: Math.cos(ab * DEG11),
+            heading: deg < 0 ? 2 * Yc : 0,
+            yawBase: 0,
+            angle: clamp(-Math.atan2(u, Math.hypot(r, tw)), -0.7, 0.7) * (deg < -90 || deg > 90 ? -1 : 1),
+            swimPhase: o.phase ?? 0,
+            tailPhase: o.phase ?? 0,
+            speed01: o.speed ?? 0.5,
+            time: o.phase ?? 0,
+            emotion: "happy",
+            pri: 3,
+            noCull: true
+          };
+          try {
+            drawFishRig(this.atlasG, f.c, st);
+          } catch (e) {
+            return null;
+          }
+          const k = spx / f.len;
+          out.push({ pos: p, w: cell.w / k, h: cell.h / k, uv: this.uvOf(cell), alpha: 1, reflect: true, wet: 1 });
+          return p;
+        }
+        postFx(t, cam, o) {
+          const E = this.E;
+          const P7 = { bloom: 0.3, chroma: 0.2, vignette: 0.38, exposure: 1 * (o.exposure ?? 1), saturation: 1.22, grain: 0.16, threshold: 1.45, rays: 0 };
+          const flares = [];
+          const sunP = E.project(add33(cam.eye, scl32(this.cfg.sun, 3e4)));
+          if (sunP) {
+            const sx2 = sunP[0] / this.W, sy2 = sunP[1] / this.H;
+            const edge = Math.min(sx2, 1 - sx2, sy2, 1 - sy2);
+            const inside = clamp012((edge + 0.08) / 0.2);
+            if (inside > 0) flares.push([sx2, 1 - sy2, 0.4 * inside, 1]);
+          }
+          P7.flares = flares;
+          if (this.L) P7.grain = 0;
+          P7.dof = [2600, 5200, 0.35, 0];
+          const sk = o.swoop || 0;
+          if (sk > 0) {
+            P7.zoomBlur = Math.sin(sk * Math.PI) * 0.35;
+            P7.chroma += Math.sin(sk * Math.PI) * 0.4;
+          }
+          if (o.flash) P7.flash = [1, 1, 1, o.flash];
+          return P7;
+        }
+        // screen anchors of the angler (for UI layout / key art)
+        angler() {
+          if (!this.E || !this.anglerAt) return null;
+          const a = this.E.project(this.anglerAt.pos), b = this.E.project(this.anglerAt.top);
+          return a && b ? { x: a[0], y: a[1], head: [b[0], b[1]] } : null;
+        }
+        // ---------------------------------------------------------------------------------- no WebGL2
+        drawFlat(ctx3, t) {
+          const { W: W11, H: H8 } = this;
+          const g = ctx3.createLinearGradient(0, 0, 0, H8);
+          g.addColorStop(0, "#1a6ee0");
+          g.addColorStop(0.5, "#a6e2ff");
+          g.addColorStop(0.52, "#3ab4f8");
+          g.addColorStop(1, "#0a5cc8");
+          ctx3.fillStyle = g;
+          ctx3.fillRect(0, 0, W11, H8);
+          ctx3.fillStyle = "#3cbf48";
+          ctx3.beginPath();
+          ctx3.ellipse(W11 * 0.72, H8 * 0.52, W11 * 0.2, H8 * 0.06, 0, Math.PI, 0);
+          ctx3.fill();
+          for (let i = 0; i < 40; i++) {
+            const x = (hash2(i, 1, 3) * W11 + t * 8) % W11, y = H8 * (0.53 + hash2(i, 2, 3) * 0.45);
+            if (Math.sin(t * 3 + i) > 0.6) {
+              ctx3.fillStyle = "#ffffff";
+              ctx3.fillRect(Math.round(x), Math.round(y), 2, 1);
+            }
+          }
+          try {
+            drawCharacter(ctx3, W11 * 0.5, H8 * 0.86, { pose: this.anglerPose(t).pose, t, yaw: this.cfg.yaw, scale: this.anglerLevel(), look: this.look, id: "menuflat" });
+          } catch (e) {
+          }
+        }
+        dispose() {
+          try {
+            this.E?.dispose();
+          } catch (e) {
+          }
+          this.E = null;
+        }
+      };
+    }
+  });
+
+  // src/dev/keyartcine.js
+  var keyartcine_exports = {};
+  __export(keyartcine_exports, {
+    runCine: () => runCine
+  });
+  function runCine(params2) {
+    const id2 = params2.get("preset");
+    const P7 = PRESETS[id2];
+    for (const k of ["titleY", "titleX", "titleW", "cut"]) if (params2.has(k)) P7[k] = Number(params2.get(k));
+    for (const k of ["rest", "bobber", "leap"]) try {
+      if (params2.get(k)) P7[k] = JSON.parse(params2.get(k));
+    } catch (e) {
+    }
+    setCharacterBudget(1e9);
+    const cv = document.getElementById("screen");
+    const g = ctxOf(cv);
+    const title3 = buildFishTitle("FISHTOP");
+    const scene2 = createMenuScene({ W: P7.w / 2, H: P7.h / 2, look: DEFAULT_CHARACTER, boat: { tier: Number(params2.get("tier") || 0) }, hq: true, dev: { rest: P7.rest, bobber: P7.bobber, leap: P7.leap } });
+    const layer5 = { c: null, g: null };
+    const banner = id2 === "cinebanner";
+    const fish = banner ? schools() : null;
+    function draw(u, k) {
+      const OW = P7.w * k, OH = P7.h * k, lw = OW / 2, lh = OH / 2;
+      if (cv.width !== OW || cv.height !== OH) {
+        cv.width = OW;
+        cv.height = OH;
+        cv.style.width = OW + "px";
+        cv.style.height = OH + "px";
+      }
+      if (scene2.W !== lw || scene2.H !== lh) scene2.resize(lw, lh);
+      if (!layer5.c || layer5.c.width !== lw || layer5.c.height !== lh) {
+        layer5.c = makeCanvas(lw, lh);
+        layer5.g = ctxOf(layer5.c);
+      }
+      const L4 = layer5.g, t = u * LOOP;
+      L4.setTransform(1, 0, 0, 1, 0, 0);
+      L4.globalAlpha = 1;
+      scene2.render(L4, t, { loop: LOOP, drift: P7.drift ?? 1, waterSpeed: P7.water ?? 1 });
+      if (banner) drawUnderwater(L4, lw, lh, u, P7, fish, scene2);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(layer5.c, 0, 0, OW, OH);
+      g.setTransform(2, 0, 0, 2, 0, 0);
+      const scale = lw * P7.titleW / title3.w;
+      drawFishTitle(g, lw * (P7.titleX ?? 0.5), lh * P7.titleY, scale, t, { title: title3, assemble: false, breaks: false, loop: LOOP });
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      return cv;
+    }
+    const k0 = Number(params2.get("k") || (banner ? 2 : 1));
+    scene2.build(1e9);
+    draw(Number(params2.get("u") ?? STILL_U), k0);
+    window.__ka = {
+      ready: true,
+      preset: P7,
+      frame: (u, k = 1) => draw(u, k).toDataURL("image/png"),
+      capture: (k = 1) => draw(STILL_U, k).toDataURL("image/png")
+    };
+  }
+  function schools() {
+    const C6 = (id2) => {
+      const sp = SPECIES_BY_ID[id2];
+      return sp ? compiled(sp.look, null, sp.id) : null;
+    };
+    const rows = [
+      // far (small, washed toward the water colour)
+      { ids: ["zebrafish", "neonpunk"], y: 0.2, dir: -1, per: 120, s: 0.32, n: 5, wash: 0.42 },
+      { ids: ["hydrated", "zebrafish"], y: 0.5, dir: 1, per: 160, s: 0.34, n: 4, wash: 0.38 },
+      // mid
+      { ids: ["honk", "gourami", "parrot"], y: 0.32, dir: 1, per: 240, s: 0.5, n: 3, wash: 0.12 },
+      { ids: ["puffer", "betta", "unicornfish"], y: 0.64, dir: -1, per: 320, s: 0.52, n: 3, wash: 0.1 },
+      // near
+      { ids: ["koi", "angel", "lionfish"], y: 0.46, dir: 1, per: 480, s: 0.72, n: 2, wash: 0 }
+    ];
+    rows.forEach((r, i) => {
+      r.c = r.ids.map(C6).filter(Boolean);
+      r.x0 = Math.round(hash2(i, 5, 13) * r.per);
+    });
+    return rows;
+  }
+  function drawUnderwater(g, W11, H8, u, P7, rows, scene2) {
+    const top = Math.round(H8 * P7.cut), h = H8 - top;
+    const cols = ["#4cc6f4", "#33aeea", "#2394dc", "#1a7cca", "#1466b4", "#0f529c"];
+    const n2 = cols.length, bandH = h / n2;
+    for (let i = 0; i < n2; i++) {
+      g.fillStyle = cols[i];
+      g.fillRect(0, Math.floor(top + i * bandH), W11, Math.ceil(bandH) + 1);
+    }
+    for (let i = 1; i < n2; i++) {
+      const y0 = Math.floor(top + i * bandH) - 3;
+      g.fillStyle = cols[i - 1];
+      for (let y = 0; y < 3; y++) for (let x = 0; x < W11; x++) if (bayer(x, y0 + y) < (3 - y) / 4) g.fillRect(x, y0 + y + 3, 1, 1);
+    }
+    for (let i = 0; i < 70; i++) {
+      const x = hash2(i, 1, 4) * W11 + Math.sin(TAU * (u + hash2(i, 2, 4))) * 5;
+      const y = top + 3 + Math.floor(hash2(i, 3, 4) * h * 0.35);
+      const a = 0.5 + 0.5 * Math.sin(TAU * (u * (1 + i % 3) + hash2(i, 5, 4)));
+      g.globalAlpha = 0.25 + 0.45 * a;
+      g.fillStyle = "#d8fbff";
+      g.fillRect(Math.round(x), y, 2 + i % 2, 1);
+    }
+    g.globalAlpha = 1;
+    const an2 = scene2.angler?.();
+    if (an2) {
+      for (let k = 0; k < 4; k++) {
+        g.globalAlpha = 0.07;
+        g.fillStyle = "#062c5c";
+        g.beginPath();
+        g.ellipse(Math.round(an2.x), top + 6 + k * 4, 46 - k * 9, 5 + k * 3, 0, 0, TAU);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+    for (const r of rows) {
+      const y = top + r.y * h;
+      const base = ((u * r.per * r.dir + r.x0) % r.per + r.per) % r.per;
+      for (let x0 = base - r.per; x0 < W11 + r.per; x0 += r.per) {
+        for (let j = 0; j < r.n; j++) {
+          const c = r.c[j % r.c.length];
+          if (!c) continue;
+          const fx = x0 + j * (r.per / r.n) * 0.55 + hash2(j, r.per, 1) * 10;
+          const fy = y + (hash2(j, r.per, 2) - 0.5) * h * 0.18 + Math.sin(TAU * (u + j * 0.21)) * 1.5;
+          const cyc = Math.max(2, Math.round(LOOP * 1.4));
+          const ph = u * cyc + hash2(j, r.per, 3);
+          drawFishRig(g, c, {
+            x: fx,
+            y: fy,
+            facing: r.dir,
+            turn: 1,
+            scale: r.s,
+            angle: Math.sin(TAU * (u + j * 0.3)) * 0.05,
+            time: ph,
+            swimPhase: ph,
+            tailPhase: ph,
+            finPhase: ph,
+            speed01: 0.7,
+            emotion: "happy",
+            noCull: true,
+            pri: 3,
+            wash: r.wash ? { color: "#2a8fd8", alpha: r.wash } : null
+          });
+        }
+      }
+    }
+    const gTop = H8 - Math.round(h * 0.16);
+    for (let x = 0; x < W11; x++) {
+      const hh = Math.round(3 + Math.sin(x * 0.021) * 3 + Math.sin(x * 0.067 + 1) * 1.5);
+      const y = gTop + 4 - hh;
+      g.fillStyle = "#2a9a44";
+      g.fillRect(x, y, 1, H8 - y);
+      g.fillStyle = "#5ad05a";
+      g.fillRect(x, y, 1, 1);
+      if (hash2(x, 7, 9) < 0.22) {
+        const th = 2 + Math.floor(hash2(x, 8, 9) * 4), sw = Math.round(Math.sin(TAU * (u + x * 0.013)) * 1);
+        g.fillStyle = hash2(x, 9, 9) < 0.5 ? "#8ff07a" : "#3cc860";
+        for (let k = 1; k <= th; k++) g.fillRect(x + (k > th / 2 ? sw : 0), y - k, 1, 1);
+        if (hash2(x, 10, 9) < 0.08) {
+          g.fillStyle = ["#ffffff", "#ffe24a", "#ff8ad0"][Math.floor(hash2(x, 11, 9) * 3)];
+          g.fillRect(x + sw - 1, y - th - 1, 3, 2);
+        }
+      }
+    }
+    for (let i = 0; i < 14; i++) {
+      const x = Math.round(hash2(i, 21, 5) * W11 + Math.sin(TAU * (u * 2 + hash2(i, 22, 5))) * 2);
+      const y = Math.round(H8 - 6 - (u + hash2(i, 23, 5)) % 1 * (h - 10));
+      const spr4 = pixelBubble(1 + i % 3);
+      g.drawImage(spr4, x - (spr4.width >> 1), y - (spr4.height >> 1));
+    }
+    for (let x = 0; x < W11; x++) {
+      const yy = top + Math.round(Math.sin(x * 0.045 + TAU * u) * 1.2 + Math.sin(x * 0.11 - TAU * 2 * u) * 0.6);
+      g.fillStyle = "#ffffff";
+      g.fillRect(x, yy - 1, 1, 1);
+      g.fillStyle = "#b6f2ff";
+      g.fillRect(x, yy, 1, 2);
+      g.fillStyle = "#76d8f8";
+      g.fillRect(x, yy + 2, 1, 1);
+    }
+  }
+  var LOOP, STILL_U, PRESETS;
+  var init_keyartcine = __esm({
+    "src/dev/keyartcine.js"() {
+      init_canvas();
+      init_menuscene();
+      init_fishtitle();
+      init_character();
+      init_fishrig();
+      init_spritecache();
+      init_species();
+      init_pxsprites();
+      init_math();
+      LOOP = 3.6;
+      STILL_U = 0.3;
+      PRESETS = {
+        cinecover: { w: 630, h: 500, rest: [-12, 24, 74, -14, 17, -200, 40], bobber: [75, 0, -160], leap: [[-46, -1, -150], [-16, -1, -146], 17], titleY: 0.17, titleW: 0.88, drift: 0.7, water: 0.4 },
+        cinebanner: { w: 960, h: 240, rest: [-16, 14, 120, -110, 3, -200, 25], bobber: [70, 0, -175], leap: [[-90, -1, -210], [-52, -1, -205], 18], titleX: 0.255, titleY: 0.3, titleW: 0.42, cut: 0.655, drift: 0, water: 0.4 }
+      };
+    }
+  });
+
   // src/dev/keyart.js
   var keyart_exports = {};
   __export(keyart_exports, {
@@ -98882,6 +99914,10 @@ void main() {
       fishTest(params2);
       return;
     }
+    if (/^cine/.test(params2.get("preset") || "")) {
+      runCine(params2);
+      return;
+    }
     if (params2.get("preset") === "titletest") {
       loadAlagard().then(() => titleTest(params2));
       return;
@@ -98889,7 +99925,7 @@ void main() {
     Promise.all([biomesReady, loadAlagard()]).then(() => start(params2));
   }
   function start(params2) {
-    const P7 = JSON.parse(JSON.stringify(PRESETS[params2.get("preset") || "key"]));
+    const P7 = JSON.parse(JSON.stringify(PRESETS2[params2.get("preset") || "key"]));
     for (const k of ["w", "h", "z", "cx", "surf", "ww", "wh"]) if (params2.has(k)) P7[k] = Number(params2.get(k));
     if (params2.has("biome")) P7.biome = params2.get("biome");
     if (params2.has("tier")) P7.boat.tier = Number(params2.get("tier"));
@@ -99420,7 +100456,7 @@ void main() {
     }
     window.__ka = { ready: true, capture: (k = 1) => capture(cv, k) };
   }
-  var PRESETS, TITLE_PALS, GLYPHS5;
+  var PRESETS2, TITLE_PALS, GLYPHS5;
   var init_keyart = __esm({
     "src/dev/keyart.js"() {
       init_canvas();
@@ -99441,7 +100477,8 @@ void main() {
       init_math();
       init_giants();
       init_fishrig();
-      PRESETS = {
+      init_keyartcine();
+      PRESETS2 = {
         // itch cover 630 x 500 (and a 2x copy)
         cover: {
           w: 630,
@@ -100632,14 +101669,21 @@ void main() {
     const frontFrom = Fm.plinth;
     const P7 = (z) => z >= ZC ? Fm : B2;
     const set = (x, y, z, key) => m.set(x, y, z, P7(z)[key]);
+    const rr4 = (x, z, x0, x1, z0, z1, Rv) => {
+      const qx = Math.max(x0 + Rv - (x + 0.5), x + 0.5 - (x1 + 1 - Rv), 0), qz = Math.max(z0 + Rv - (z + 0.5), z + 0.5 - (z1 + 1 - Rv), 0);
+      return qx * qx + qz * qz <= Rv * Rv;
+    };
+    const inBody = (x, z) => x >= 1 && x <= 38 && z >= 6 && z <= 43 && rr4(x, z, 1, 38, 6, 43, 6.2);
+    const inProf = (x, y) => rr4(x, y, 1, 38, 2, DECK, 3.2);
     for (let z = 5; z <= 44; z++) for (let x = 0; x < NX2; x++) for (let y = 0; y <= 1; y++) {
-      const corner = (x === 0 || x === NX2 - 1) && (z === 5 || z === 44);
-      if (corner) continue;
-      set(x, y, z, y === 1 && (z === 44 || x === 0 || x === NX2 - 1) ? "plinthL" : "plinth");
+      if (!rr4(x, z, 0, NX2 - 1, 5, 44, 7.2)) continue;
+      const rim = !rr4(x - 1, z, 0, NX2 - 1, 5, 44, 7.2) || !rr4(x + 1, z, 0, NX2 - 1, 5, 44, 7.2) || !rr4(x, z + 1, 0, NX2 - 1, 5, 44, 7.2) || z === 44 || x === 0 || x === NX2 - 1;
+      set(x, y, z, y === 1 && rim ? "plinthL" : "plinth");
     }
     for (let z = 6; z <= 43; z++) for (let x = 1; x <= 38; x++) for (let y = 2; y <= DECK; y++) {
-      const cx = x === 1 || x === 38, cz = z === 6 || z === 43;
-      if (cx && cz) continue;
+      if (!inBody(x, z) || !inProf(x, y)) continue;
+      const edge = !inBody(x - 1, z) || !inBody(x + 1, z) || !inBody(x, z - 1) || !inBody(x, z + 1) || !inProf(x - 1, y) || !inProf(x + 1, y);
+      const cx = x === 1 || x === 38 || edge, cz = z === 6 || z === 43;
       const front = z === 43;
       let key = "body";
       if (y === DECK) key = cx || cz ? "bevel" : (x + z) % 7 === 0 ? "deckL" : "deck";
@@ -100682,13 +101726,13 @@ void main() {
     }
     for (let x = 32; x <= 37; x++) for (let z = 39; z <= 42; z++) set(x, DECK + 1, z, "collar");
     for (let x = 33; x <= 36; x++) for (let z = 40; z <= 41; z++) for (let y = DECK + 2; y <= DECK + 4; y++) set(x, y, z, y === DECK + 4 || x === 33 ? "lens" : "lensD");
-    for (const bx of [1, 2, 37, 38]) for (let z = 5; z <= 8; z++) for (let y = DECK + 1; y <= HY; y++) {
+    for (const bx of [3, 4, 35, 36]) for (let z = 5; z <= 8; z++) for (let y = DECK + 1; y <= HY; y++) {
       if (z === 5 || z === 8) {
         if (y > HY - 2) continue;
       }
-      set(bx, y, z, bx === 1 || bx === 38 ? "bodyD" : "body");
+      set(bx, y, z, bx === 3 || bx === 36 ? "bodyD" : "body");
     }
-    for (let x = 1; x <= 38; x++) for (let z = 6; z <= 7; z++) for (let y = HY - 1; y <= HY; y++) set(x, y, z, y === HY ? "bevel" : "body");
+    for (let x = 1; x <= 38; x++) for (let z = 6; z <= 7; z++) for (let y = HY - 1; y <= HY; y++) if (inBody(x, 7)) set(x, y, z, y === HY ? "bevel" : "body");
     for (let x = 10; x <= 29; x++) for (let z = 40; z <= 41; z++) set(x, DECK, z, "socket");
     return { m, mk, frontFrom };
   }
@@ -100732,6 +101776,10 @@ void main() {
       if (ly < -(HY - DECK - 0.4) || ly >= 0 || lz < 0 || lz >= 31.5) continue;
       const top = ly >= -1.6, front = lz >= 29.6;
       for (let x = 3; x <= 36; x++) {
+        {
+          const Rc = 6.2, qx = Math.max(3 + Rc - (x + 0.5), x + 0.5 - (37 - Rc), 0), qz = Math.max(Rc - lz, lz - (31.5 - Rc), 0);
+          if (qx * qx + qz * qz > Rc * Rc) continue;
+        }
         const side = x <= 3 || x >= 36;
         if (!top && !front && !side) continue;
         const rimTop = top && (x <= 5 || x >= 34 || lz >= 28.5 || lz < 3);
@@ -101100,7 +102148,7 @@ void main() {
     const ready3 = B2.charges > 0;
     ctx3.globalAlpha = ready3 ? 1 : 0.65;
     const ink = PAL2.ink;
-    const kr = 4 * u;
+    const kr = Math.max(4 * u, Math.round(kh * 0.45));
     pixelRoundFill(ctx3, kx, ky, kw, kh + 3 * u - down, kr, ink);
     const top = beat ? "#fffbd0" : "#f0f8ff", mid = beat ? "#ffe46a" : "#c2d6e6", side = beat ? "#c86a06" : "#5a7490";
     pixelRoundFill(ctx3, kx + u, ky + u, kw - 2 * u, kh + u - down, kr - u, side);
@@ -102457,7 +103505,7 @@ void main() {
     const n2 = rar.stars || 1, dr = 3 * u, dgap = dr * 2 + 3 * u;
     const tab = 8 * u, pad = 6 * u;
     const w = tab + pad * 2 + Math.max(nw, rw + 6 * u + n2 * dgap), h = 34 * u;
-    pxFrame(ctx3, x, y, w, h, { u, step: 2, fill: PAL2.navy, rim: PAL2.rim });
+    pxFrame(ctx3, x, y, w, h, { u, step: 3, fill: PAL2.navy, rim: PAL2.rim });
     pixelRoundFill(ctx3, x + 2 * u, y + 3 * u, tab, h - 6 * u, 3 * u, rar.dark || "#5d6b78");
     pixelRoundFill(ctx3, x + 2 * u, y + 3 * u, tab - 2 * u, h - 6 * u, 3 * u, rar.color);
     ctx3.fillStyle = "#ffffff";
@@ -104258,8 +105306,8 @@ void main() {
         drawPlaque(ctx3, cx, cy, text) {
           const tw = Math.ceil(measureText(text, "small")), th = Math.ceil(lineHeight("small"));
           const w = tw + 18, h = th + 7, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
-          pxFrame(ctx3, x, y, w, h, { u: 1, step: 2, fill: PAL2.navy, rim: PAL2.rim });
-          for (const bx of [x + 4, x + w - 6]) {
+          pxFrame(ctx3, x, y, w, h, { u: 1, step: 3, fill: PAL2.navy, rim: PAL2.rim });
+          for (const bx of [x + 6, x + w - 8]) {
             ctx3.fillStyle = "#dcebf5";
             ctx3.fillRect(bx, y + Math.floor(h / 2) - 1, 2, 2);
             ctx3.fillStyle = "#6a879f";
@@ -126694,7 +127742,7 @@ void main() {
   function* planeSteps(shape6, k, Z, sK, pitch, sandLv, wk = 1) {
     const S15 = SANDS[sandLv] || SANDS[0];
     const vs = PXV / (Z * sK);
-    const cosP = Math.cos(pitch * DEG11);
+    const cosP = Math.cos(pitch * DEG12);
     const D2 = shape6.D, W0 = shape6.W, W11 = W0 * wk + 8;
     const slab4 = D2 / 3;
     const nx = Math.ceil(W11 / vs) + 1;
@@ -127380,7 +128428,7 @@ void main() {
       return null;
     })();
   }
-  var DEG11, PXV, SANDS, memo3, ROCK_COLS, TAU23, LIGHT_COLS;
+  var DEG12, PXV, SANDS, memo3, ROCK_COLS, TAU23, LIGHT_COLS;
   var init_tankart = __esm({
     "src/aquarium/tankart.js"() {
       init_voxel();
@@ -127390,7 +128438,7 @@ void main() {
       init_math();
       init_rng();
       init_sim2d();
-      DEG11 = Math.PI / 180;
+      DEG12 = Math.PI / 180;
       PXV = 2;
       SANDS = [
         { name: "aqua", grains: ["#9fe8fb", "#6fd2f2", "#c9f4ff", "#45b8e6", "#e6fbff", "#86dcf6", "#58c4ee"], pebbles: ["#2a9ee0", "#ffffff", "#6ae0cc", "#b4e4ff", "#2a7ad0", "#ffd27a"], deep: ["#2a7ab8", "#3a8cc8", "#1e64a0"], mid: ["#5ac4ea", "#46b0e0", "#7ad4f2"] },
@@ -132738,11 +133786,16 @@ ${hearts} ${status}
           ctx3.fillStyle = rgba("#06223e", 0.3 * this.softK);
           ctx3.beginPath();
           ctx3.rect(0, 0, W11, H8);
-          for (const r of tg?.hl || []) {
+          const holes = (tg?.hl || []).map((r) => {
             const m = 6;
-            ctx3.rect(r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m);
-          }
+            return { x: Math.round(r.x - m), y: Math.round(r.y - m), w: Math.round(r.w + 2 * m), h: Math.round(r.h + 2 * m) };
+          });
+          for (const q of holes) pixelRectSubpath(ctx3, q.x, q.y, q.w, q.h, 12);
           ctx3.fill("evenodd");
+          for (const q of holes) {
+            pixelHalo(ctx3, q.x, q.y, q.w, q.h, 12, "#06223e", 0.35 * this.softK);
+            pixelHalo(ctx3, q.x + 1, q.y + 1, q.w - 2, q.h - 2, 11, "#ffffff", 0.4 * this.softK);
+          }
           ctx3.restore();
         }
         // [tut16] the cast: a 3D mouse glides from the boat down into the water spot, again and again
@@ -134105,766 +135158,6 @@ ${hearts} ${status}
             setTimeout(() => this.game.toast?.("It was hugging a chest! Check your Satchel.", "star", 4), 1600);
           }
           return out;
-        }
-      };
-    }
-  });
-
-  // src/game/menuscene.js
-  function gullModel(phase) {
-    const m = new VoxelModel(15, 9, 27);
-    const W11 = m.color("#ffffff", { spec: 0.4 }), G = m.color("#c8d6e4", { spec: 0.3 }), K2 = m.color("#2a3442"), O = m.color("#ffb12a", { spec: 0.6 });
-    m.ellipsoid(7, 4, 13, 5.5, 2.2, 2.2, W11);
-    m.ellipsoid(11.5, 5, 13, 2.2, 2, 1.8, W11);
-    m.box(13, 4, 13, 14, 5, 13, O);
-    m.set(12, 6, 12, K2);
-    m.set(12, 6, 14, K2);
-    m.box(1, 4, 12, 2, 5, 14, G);
-    const wy = [3, 0, -2][phase];
-    for (let side = -1; side <= 1; side += 2) {
-      for (let k = 1; k <= 12; k++) {
-        const z = 13 + side * (2 + k);
-        const y = Math.round(4 + wy * k / 6 + (phase === 0 ? 0 : 0));
-        const x0 = 5 + Math.round(k * 0.15), x1 = x0 + Math.max(1, 4 - Math.floor(k / 4));
-        for (let x = x0; x <= x1; x++) if (y >= 0 && y < 9) m.set(x, y, z, k > 9 ? K2 : G);
-      }
-    }
-    return m;
-  }
-  function createMenuScene(o = {}) {
-    return new MenuScene(o);
-  }
-  var DEG12, add33, sub33, scl32, dot33, mix33, norm34, hexLin2, BOAT_YAW, ISLAND_AT, ISLAND2_AT, BOBBER2, GROUPER_AT, GROUPER_WU, SPRITE_YAW, MENU_SUN, STAND_GUESS, CAST, JUMP_IDS, CAM_OPEN, CAM_REST, CAM_DIVE, CAM_SKY, ROD_YAW, RP, HR, MenuScene;
-  var init_menuscene = __esm({
-    "src/game/menuscene.js"() {
-      init_canvas();
-      init_math();
-      init_rng();
-      init_voxel();
-      init_voxgl();
-      init_character();
-      init_seal();
-      init_boatmodels();
-      init_fishrig();
-      init_spritecache();
-      init_fishart();
-      init_species();
-      init_watersim();
-      init_intro3d();
-      DEG12 = Math.PI / 180;
-      add33 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-      sub33 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-      scl32 = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-      dot33 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-      mix33 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
-      norm34 = (v) => {
-        const l = Math.hypot(v[0], v[1], v[2]) || 1;
-        return [v[0] / l, v[1] / l, v[2] / l];
-      };
-      hexLin2 = (h) => {
-        const v = parseInt(h.replace("#", ""), 16);
-        return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255].map((c) => c * c);
-      };
-      BOAT_YAW = 1.92;
-      ISLAND_AT = [1150, 0, -5200];
-      ISLAND2_AT = [-3900, 0, -8600];
-      BOBBER2 = [52, 0, -170];
-      GROUPER_AT = [-40, 1, -62];
-      GROUPER_WU = 5.5;
-      SPRITE_YAW = 180;
-      MENU_SUN = norm34([-0.62, 0.62, -0.48]);
-      STAND_GUESS = [0, 8, 0];
-      CAST = { period: 15, reel: 11.2, cast: 12.6, land: 13.5 };
-      JUMP_IDS = ["honk", "koi", "parrot", "betta", "gourami", "zebrafish", "puffer"];
-      CAM_OPEN = [-30, 15, 200, -40, 30, -300, 44];
-      CAM_REST = [-12, 24, 84, -30, 18, -200, 38];
-      CAM_DIVE = [36, 18, -112, 52, -1, -170, 44];
-      CAM_SKY = [30, 150, -520, 120, 210, -2600, 50];
-      ROD_YAW = -52;
-      RP = 48;
-      HR = (dy = 0, dz = 0) => [-8.2, 9.6 + dy, 5.6 + dz];
-      if (typeof registerPose === "function") {
-        registerPose("menuwait", { n: 8, dur: 3.6, loop: true, fn: (u) => {
-          const b = Math.sin(u * TAU), c = Math.sin(u * TAU * 2 + 1);
-          return {
-            noRod: false,
-            off: [0, -0.12 + 0.12 * c, 0],
-            spine: [4 + b, 2 * b, 0],
-            neck: [3 + c, 5 * b, 0],
-            handR: HR(0.25 * c),
-            handL: "fore",
-            rod: { pitch: RP + 3 * b, yaw: ROD_YAW, bend: 0.16 + 0.07 * c },
-            knL: [4 + c, 0, 0],
-            knR: [4 + c, 0, 0],
-            hipL: [0, 0, 5],
-            hipR: [0, 0, -5]
-          };
-        } });
-        registerPose("menureel", { n: 8, dur: 0.6, loop: true, fn: (u, i) => {
-          const c = Math.sin(u * TAU);
-          return { noRod: false, off: [0, -0.2 + 0.2 * c, 0], spine: [7, 0, 0], neck: [2, 0, 0], handR: HR(0.2, 0.4), handL: "knob", rod: { pitch: RP - 8, yaw: ROD_YAW, crank: i, bend: 0.32 }, knL: [6, 0, 0], knR: [6, 0, 0], hipL: [0, 0, 5], hipR: [0, 0, -5] };
-        } });
-        const K2 = [
-          { r: RP, h: HR(), sp: 3, b: 0.12 },
-          { r: 92, h: HR(3.6, -1.8), sp: -4, b: 0 },
-          { r: 130, h: HR(6.6, -4.6), sp: -9, b: -0.1 },
-          { r: 154, h: HR(7.6, -6.6), sp: -11, b: -0.28 },
-          { r: 80, h: HR(5.2, 0.2), sp: 7, b: -0.42 },
-          { r: 34, h: HR(1.2, 2), sp: 12, b: 0.32 },
-          { r: 38, h: HR(0.6, 1.6), sp: 9, b: 0.18 },
-          { r: RP - 4, h: HR(0, 0.6), sp: 5, b: 0.14 }
-        ];
-        registerPose("menucast", { n: 8, dur: 0.8, loop: false, fn: (u, i) => {
-          const k = K2[i];
-          return {
-            noRod: false,
-            spine: [k.sp, 0, 0],
-            neck: [-k.sp * 0.5, 0, 0],
-            handR: k.h,
-            handL: "fore",
-            rod: { pitch: k.r, yaw: k.r > 90 ? -ROD_YAW : ROD_YAW, bend: k.b },
-            // back over the RIGHT shoulder
-            hipL: [i >= 4 ? -10 : 4, 0, 5],
-            hipR: [i >= 4 ? 6 : -6, 0, -5],
-            knL: [i >= 4 ? 10 : 2, 0, 0],
-            knR: [i >= 4 ? 6 : 10, 0, 0]
-          };
-        } });
-      }
-      MenuScene = class {
-        constructor(o = {}) {
-          this.o = o;
-          this.look = o.look || null;
-          this.A = {};
-          this.ready = false;
-          this.bootT = 0;
-          this.rng = new RNG(35);
-          const D2 = o.dev || {};
-          this.cfg = { yaw: D2.yaw ?? SPRITE_YAW, rest: D2.rest || CAM_REST, bobber: D2.bobber || BOBBER2, sun: D2.sun ? norm34(D2.sun) : MENU_SUN, grouper: D2.grouper || GROUPER_AT };
-          this.resize(o.W || 960, o.H || 540);
-          this.tasks = this.buildTasks();
-          this.total = this.tasks.length;
-        }
-        get gl() {
-          return !!this.E;
-        }
-        resize(W11, H8) {
-          W11 = Math.max(64, Math.round(W11));
-          H8 = Math.max(64, Math.round(H8));
-          if (W11 === this.W && H8 === this.H) return;
-          this.W = W11;
-          this.H = H8;
-          this.u = H8 / 540;
-          if (this.E) this.E.resize(W11, H8);
-          this.atlasC || (this.atlasC = makeCanvas(2048, 1024));
-          this.atlasG || (this.atlasG = ctxOf(this.atlasC));
-          this.spriteS = null;
-        }
-        // ---------------------------------------------------------------------------------- progressive assets
-        buildTasks() {
-          const out = [];
-          const add11 = (name, fn) => out.push({ name, fn });
-          add11("gl", () => {
-            this.E = createVoxGL(this.W, this.H, { lowPower: !!this.o.lowPower });
-            if (this.E?.software && !this.o.lowPower && !this.o.hq) {
-              this.E.dispose();
-              this.E = createVoxGL(this.W, this.H, { lowPower: true });
-            }
-          });
-          add11("island", () => this.buildIsland());
-          add11("props", () => this.buildProps());
-          add11("boat", () => this.buildBoat());
-          add11("bits", () => this.buildBits());
-          add11("fish", () => this.buildFish());
-          add11("grouper", () => {
-            try {
-              warmGrouper(64, ["idle"]);
-            } catch (e) {
-            }
-          });
-          add11("grouper2", () => {
-            try {
-              warmGrouper(64, ["wave", "look"]);
-            } catch (e) {
-            }
-          });
-          add11("char", () => this.warmCharacter());
-          add11("fishwarm", () => this.warmFish());
-          return out;
-        }
-        // Spend about budgetMs on assets; returns the progress 0..1.
-        build(budgetMs3 = 12) {
-          const t02 = performance.now();
-          while (this.tasks.length && performance.now() - t02 < budgetMs3) {
-            const job = this.tasks[0];
-            let again = false;
-            try {
-              again = job.fn() === "again";
-            } catch (e) {
-              console.warn("menu scene asset " + job.name, e);
-            }
-            if (!again) this.tasks.shift();
-            else if (performance.now() - t02 > budgetMs3 * 0.6) break;
-          }
-          if (!this.tasks.length) this.ready = true;
-          return this.progress();
-        }
-        progress() {
-          return this.ready ? 1 : clamp012(1 - this.tasks.length / Math.max(1, this.total) + (this.tasks[0]?.name === "char" ? clamp012((this.warmN || 0) / 30) * 0.08 : 0));
-        }
-        mesh(model, o) {
-          return this.E ? this.E.mesh(model, o) : null;
-        }
-        buildIsland() {
-          if (!this.E) return;
-          const I = islandModel2();
-          const { NX: NX3, NZ: NZ3, NY: NY3, vox } = ISLE;
-          this.isle = I;
-          this.A.isle = this.mesh(I.m, { scale: vox, origin: [NX3 / 2, 0, NZ3 / 2] });
-          this.E.heightmap(I.hmap, NX3, NZ3, [ISLAND_AT[0] - NX3 / 2 * vox, ISLAND_AT[2] - NZ3 / 2 * vox, NX3 * vox, NZ3 * vox], [NY3 * vox, 64]);
-        }
-        islePoint(at, xf, zf, s = 1) {
-          const { NX: NX3, NZ: NZ3, vox } = ISLE;
-          const x = Math.floor(xf * NX3), z = Math.floor(zf * NZ3);
-          const h = Math.max(0, this.isle?.at(x, z) ?? 0);
-          return [at[0] + (x - NX3 / 2) * vox * s, (h - ISLE.sink) * vox * s, at[2] + (z - NZ3 / 2) * vox * s];
-        }
-        buildProps() {
-          if (!this.E) return;
-          const P7 = this.A.props = { turbines: [], clouds: [] };
-          P7.tower = this.mesh(turbineModel(), { scale: 3.2, origin: [5.5, 0, 5.5] });
-          P7.rotor = this.mesh(rotorModel(), { scale: 3.2, origin: [30, 30, 2.5] });
-          for (const [xf, zf, s] of [[0.66, 0.36, 1.15], [0.75, 0.43, 1.1], [0.84, 0.5, 1.05], [0.4, 0.4, 1.05], [0.5, 0.62, 1], [0.58, 0.24, 0.95], [0.3, 0.6, 0.9]]) {
-            P7.turbines.push({ p: this.islePoint(ISLAND_AT, xf, zf), s, ph: xf * 7, yaw: 0.25 });
-          }
-          for (const [xf, zf] of [[0.62, 0.4], [0.45, 0.45], [0.75, 0.5]]) P7.turbines.push({ p: this.islePoint(ISLAND2_AT, xf, zf, 0.7), s: 0.8, ph: xf * 5, yaw: 0.25 });
-          P7.city = this.mesh(cityModel(), { scale: 3.4, origin: [22, 0, 22] });
-          P7.cityAt = this.islePoint(ISLAND_AT, 0.22, 0.5);
-          P7.globe = this.mesh(globeModel2(), { scale: 12, origin: [23.5, 23.5, 23.5] });
-          P7.globeAt = [-3600, 1500, -9800];
-          const cloudMeshes = [1, 2, 3, 4].map((s) => this.mesh(cloudModel2(s), { scale: 34, origin: [22, 0, 13] }));
-          const r = new RNG(135);
-          for (let i = 0; i < 14; i++) P7.clouds.push({ mesh: cloudMeshes[i % 4], p: [r.float(-9e3, 9e3), r.float(600, 2600), r.float(-14e3, -5600)], s: r.float(0.8, 1.6), yaw: r.float(-0.6, 0.6), v: r.float(18, 40) });
-          this.A.gulls = [0, 1, 2].map((ph) => this.mesh(gullModel(ph), { scale: 0.55, origin: [7, 4, 13] }));
-        }
-        buildBoat() {
-          if (!this.E) return;
-          const st = this.o.boat || {};
-          let T0 = null;
-          try {
-            T0 = buildBoatModel(st.tier | 0, null, null, st.parts || null);
-          } catch (e) {
-            try {
-              T0 = buildBoatModel(0, null, null, null);
-            } catch (e2) {
-              T0 = null;
-            }
-          }
-          if (!T0) return;
-          const piv = [T0.pivot[0], T0.wl ?? T0.pivot[1], T0.zc + 0.5];
-          const stand = T0.A?.stand || [T0.pivot[0] - 6, (T0.wl ?? 3) + 4, T0.zc];
-          this.A.boat = { mesh: this.mesh(T0.m, { origin: piv }), stand: sub33([stand[0] + 0.5, stand[1], stand[2] + 0.5], piv), T: T0 };
-        }
-        buildBits() {
-          if (!this.E) return;
-          this.A.bobber = this.mesh(bobberModel(), { scale: 0.6, origin: [4.5, 4, 4.5] });
-        }
-        buildFish() {
-          const make = (id2, len) => {
-            const sp = SPECIES_BY_ID?.[id2];
-            if (!sp) return null;
-            try {
-              const c = compiled(sp.look, null, sp.id);
-              if (c.kind === "chain") return null;
-              const g = rigGeom(c, { sw: 0, angle: 0, scale: 1, inflate: 0, still: true });
-              return { sp, c, gw: Math.max(8, g.w || 30), gh: Math.max(6, g.h || 20), len };
-            } catch (e) {
-              return null;
-            }
-          };
-          this.fish = JUMP_IDS.map((id2) => make(id2, id2 === "zebrafish" ? 7 : id2 === "koi" ? 13 : 10)).filter(Boolean);
-        }
-        // the angler's frames: the back view (idle + cast) at the sprite level this frame size needs, plus the swoop views
-        anglerLevel() {
-          if (this.spriteS) return this.spriteS;
-          const levels = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3];
-          const d = Math.hypot(this.cfg.rest[0] - STAND_GUESS[0], this.cfg.rest[1] - STAND_GUESS[1], this.cfg.rest[2] - STAND_GUESS[2]);
-          const want = this.H / 2 / Math.tan(this.cfg.rest[6] * DEG12 / 2) / d / 3.2;
-          let s = levels[levels.length - 1];
-          for (const l of levels) if (l >= want * 0.92) {
-            s = l;
-            break;
-          }
-          return this.spriteS = s;
-        }
-        warmCharacter() {
-          if (typeof warmCharacter !== "function") return void 0;
-          this.warmN = (this.warmN || 0) + 1;
-          const s = this.anglerLevel();
-          let done = true;
-          try {
-            done = warmCharacter(this.look, { poses: ["menuwait", "menucast", "menureel"], scale: s, yaw: this.cfg.yaw, ms: 8 });
-          } catch (e) {
-            done = true;
-          }
-          return !done && this.warmN < 400 ? "again" : void 0;
-        }
-        warmFish() {
-          if (!this.fish?.length) return void 0;
-          this.fishWarm = (this.fishWarm || 0) + 1;
-          const g = this.scratch || (this.scratch = ctxOf(makeCanvas(8, 8)));
-          const p0 = rigStats().pending;
-          for (const f of this.fish) for (const S15 of this.fishLevels(f)) {
-            try {
-              drawFishRig(g, f.c, { x: 4, y: 4, angle: 0, scale: S15, turn: 1, speed01: 0.6, time: 0, swimPhase: 0.2, tailPhase: 0.2, pri: 3, yawBase: 0, noCull: true });
-            } catch (e) {
-            }
-          }
-          return rigStats().pending !== p0 && this.fishWarm < 600 ? "again" : void 0;
-        }
-        fishLevels(f) {
-          const ppu = this.H / 2 / Math.tan(41 * DEG12 / 2);
-          return [140, 230].map((d) => this.quantS(Math.min(f.len * ppu / d, 520) / f.gw));
-        }
-        quantS(s) {
-          return Math.pow(1.25, Math.round(Math.log(Math.max(0.05, s)) / Math.log(1.25)));
-        }
-        // ---------------------------------------------------------------------------------- atlas
-        atlasBegin() {
-          const g = this.atlasG;
-          g.setTransform(1, 0, 0, 1, 0, 0);
-          g.clearRect(0, 0, this.atlasC.width, this.atlasUsed || this.atlasC.height);
-          g.imageSmoothingEnabled = false;
-          this.ax = 0;
-          this.ay = 0;
-          this.ashelf = 0;
-          this.atlasUsed = 0;
-        }
-        atlasCell(w, h) {
-          w = Math.ceil(w) + 2;
-          h = Math.ceil(h) + 2;
-          const AW = this.atlasC.width, AH = this.atlasC.height;
-          if (w > AW || h > AH) return null;
-          if (this.ax + w > AW) {
-            this.ax = 0;
-            this.ay += this.ashelf;
-            this.ashelf = 0;
-          }
-          if (this.ay + h > AH) return null;
-          const c = { x: this.ax + 1, y: this.ay + 1, w: w - 2, h: h - 2 };
-          this.ax += w;
-          this.ashelf = Math.max(this.ashelf, h);
-          this.atlasUsed = Math.max(this.atlasUsed, this.ay + h);
-          return c;
-        }
-        uvOf(c) {
-          const AW = this.atlasC.width, AH = this.atlasC.height;
-          return [c.x / AW, c.y / AH, (c.x + c.w) / AW, (c.y + c.h) / AH];
-        }
-        // ---------------------------------------------------------------------------------- the world in time
-        swell(x, z, t) {
-          try {
-            return swellAt(x, z, t, SWELLS.calm);
-          } catch (e) {
-            return { h: Math.sin(t * 1.6) * 0.5, dx: 0, dz: 0 };
-          }
-        }
-        seaColours() {
-          if (this.seaCol) return this.seaCol;
-          let P7 = null;
-          try {
-            P7 = waterPalette("oscean", 1);
-          } catch (e) {
-            P7 = null;
-          }
-          const L4 = (h, k = 1) => hexLin2(h).map((c) => c * k);
-          this.seaCol = P7 ? { skyTop: [0.03, 0.24, 0.8], skyHor: mix33(L4(P7.horizon), [0.7, 0.9, 1], 0.55), deep: L4(P7.deep, 0.55), shallow: mix33(L4(P7.surface, 0.7), [0.04, 0.5, 0.6], 0.5) } : { skyTop: [0.03, 0.24, 0.8], skyHor: [0.7, 0.9, 1], deep: [0, 0.12, 0.34], shallow: [0.04, 0.5, 0.6] };
-          return this.seaCol;
-        }
-        boatMatrix(t) {
-          const s0 = this.swell(0, 0, t), sx2 = this.swell(10, 0, t), sz = this.swell(0, 10, t);
-          const roll = Math.atan2(sx2.h - s0.h, 10) * 0.9 + Math.sin(t * 1.1) * 0.022;
-          const pitch = -Math.atan2(sz.h - s0.h, 10) * 0.9 + Math.sin(t * 0.8 + 1) * 0.012;
-          return M4.model([s0.dx * 0.4, s0.h * 0.7 - 0.6, s0.dz * 0.4], { yaw: BOAT_YAW, roll: pitch, pitch: roll });
-        }
-        // the recast cycle: 'idle' with the line out; reel the bobber in; 'cast' it out again
-        // waiting = the end of the cast held (rod out over the water); reel the bobber in; cast again
-        anglerPose(t) {
-          const c = (t % CAST.period + CAST.period) % CAST.period;
-          if (c >= CAST.reel && c < CAST.cast) return { pose: "menureel", pt: c - CAST.reel, c };
-          if (c >= CAST.cast && c < CAST.cast + 0.8) return { pose: "menucast", pt: c - CAST.cast, c };
-          return { pose: "menuwait", pt: t, c };
-        }
-        bobberPos(t) {
-          const c = (t % CAST.period + CAST.period) % CAST.period;
-          const rod = this.rodTip || [6, 22, 0];
-          const sw = this.swell(this.cfg.bobber[0], this.cfg.bobber[2], t);
-          const rest = [this.cfg.bobber[0] + sw.dx * 0.4, sw.h * 0.8 + Math.sin(t * 3) * 0.2, this.cfg.bobber[2] + sw.dz * 0.4];
-          const nib = c > 6.2 && c < 7.4 ? Math.max(0, Math.sin((c - 6.2) * 11)) * 1.4 * (1 - (c - 6.2) / 1.2) : 0;
-          rest[1] -= nib;
-          if (c < CAST.reel) return rest;
-          if (c < CAST.cast) {
-            const k = ease.inOutQuad(clamp012((c - CAST.reel) / (CAST.cast - CAST.reel - 0.15)));
-            const near = [6, 1, -24];
-            const p = mix33(rest, near, Math.min(1, k * 1.25));
-            if (k > 0.8) return mix33(p, rod, (k - 0.8) / 0.2);
-            return p;
-          }
-          if (c < CAST.cast + 0.35) return rod;
-          if (c < CAST.land) {
-            const k = clamp012((c - CAST.cast - 0.35) / (CAST.land - CAST.cast - 0.35));
-            const p = mix33(rod, rest, ease.outQuad(k));
-            p[1] += Math.sin(k * Math.PI) * 42;
-            return p;
-          }
-          return rest;
-        }
-        splashTimes(t) {
-          const c = (t % CAST.period + CAST.period) % CAST.period, base = t - c;
-          return [base + CAST.land, base - CAST.period + CAST.land, base + 6.25, base + 6.82].filter((s) => t >= s && t - s < 1.6);
-        }
-        // leaping fish: deterministic events
-        jumpAt(k) {
-          const h1 = hash2(k, 1, 35), h2 = hash2(k, 2, 35), h311 = hash2(k, 3, 35);
-          const t02 = 3.2 + k * 5.6 + h1 * 2.2;
-          const x = lerp(-150, 210, h2), z = lerp(-300, -120, h311);
-          const dir = hash2(k, 4, 35) < 0.5 ? -1 : 1;
-          return { t0: t02, dur: 1.05 + h1 * 0.35, p0: [x, -1, z], p1: [x + dir * (34 + h2 * 18), -1, z + (h311 - 0.5) * 20], top: 15 + h311 * 12, f: this.fish?.[Math.floor(hash2(k, 5, 35) * (this.fish?.length || 1))] };
-        }
-        // the camera for scene time t
-        camera(t, o = {}) {
-          const k0 = ease.inOutCubic(clamp012(t / 7.5));
-          const row3 = CAM_OPEN.map((v, i) => lerp(v, this.cfg.rest[i], k0));
-          let eye2 = row3.slice(0, 3), target = row3.slice(3, 6), fov = row3[6];
-          const d = o.drift ?? 1;
-          eye2 = add33(eye2, [Math.sin(t * 0.11) * 5 * d, Math.sin(t * 0.17 + 1) * 1.6 * d, Math.sin(t * 0.07) * 4 * d - (o.push || 0) * 18]);
-          target = add33(target, [Math.sin(t * 0.09 + 2) * 6 * d, Math.sin(t * 0.13) * 2 * d, 0]);
-          target = add33(target, [Math.sin(t * 0.9) * 0.35 * d, Math.sin(t * 1.3 + 0.5) * 0.25 * d, 0]);
-          let roll = Math.sin(t * 0.21) * 0.6 * d;
-          const sk = o.swoop || 0;
-          if (sk > 0) {
-            const sky = o.swoopKind === "sky";
-            const end = sky ? CAM_SKY : CAM_DIVE;
-            const e = ease.inOutCubic(sk);
-            const mid = sky ? [6, 62, -10] : [6, 44, 20];
-            const a = mix33(eye2, mid, e), b = mix33(mid, end.slice(0, 3), e);
-            eye2 = mix33(a, b, e);
-            target = mix33(target, end.slice(3, 6), sky ? ease.inOutQuad(sk) : e);
-            fov = lerp(fov, end[6], e);
-            roll *= 1 - e;
-            roll += Math.sin(sk * Math.PI) * (sky ? -4 : 6);
-          }
-          return { eye: eye2, target, fov, roll: roll * DEG12, near: 1.5, far: 42e3 };
-        }
-        // ---------------------------------------------------------------------------------- draw
-        render(ctx3, t, o = {}) {
-          if (!this.ready) return false;
-          if (!this.E) {
-            this.drawFlat(ctx3, t);
-            return true;
-          }
-          const E = this.E;
-          const cam = this.cam = this.camera(t, o);
-          E.setCamera(cam);
-          const meshes = [], glass2 = [], bbs = [], lines = [], parts = [];
-          if (this.A.isle) {
-            meshes.push({ mesh: this.A.isle, model: M4.model([ISLAND_AT[0], -ISLE.sink * ISLE.vox, ISLAND_AT[2]]), reflect: true, k: [0.8, 0.8, 0, 1] });
-            meshes.push({ mesh: this.A.isle, model: M4.model([ISLAND2_AT[0], -ISLE.sink * ISLE.vox * 0.7, ISLAND2_AT[2]], { scale: 0.7, yaw: 2.6 }), reflect: true, k: [0.8, 0.8, 0, 1] });
-          }
-          const P7 = this.A.props;
-          if (P7) {
-            for (const tb of P7.turbines) {
-              meshes.push({ mesh: P7.tower, model: M4.model(tb.p, { scale: tb.s, yaw: tb.yaw }), reflect: true });
-              const hub = add33(tb.p, [Math.sin(tb.yaw) * 14 * tb.s, 63 * 3.2 * tb.s, Math.cos(tb.yaw) * 14 * tb.s]);
-              meshes.push({ mesh: P7.rotor, model: M4.model(hub, { scale: tb.s, yaw: tb.yaw, roll: t * 1.4 + tb.ph }), reflect: true });
-            }
-            if (P7.city) {
-              meshes.push({ mesh: P7.city, model: M4.model(P7.cityAt), reflect: true, k: [1.2, 1.4, 0.25, 1] });
-              glass2.push({ model: M4.model(add33(P7.cityAt, [0, 70, 0]), { scale: 105 }), tint: [0.55, 0.95, 1.1, 0.45], irid: 0.9, reflect: true });
-            }
-            if (P7.globe) {
-              meshes.push({ mesh: P7.globe, model: M4.model(P7.globeAt, { yaw: t * 0.1, roll: 0.35 }), reflect: true, k: [1.2, 1.6, 0.2, 1] });
-              glass2.push({ model: M4.model(P7.globeAt, { scale: 300 }), tint: [0.45, 1, 0.6, 0.5], irid: 0.6, reflect: true });
-            }
-            for (const c of P7.clouds) {
-              const x = ((c.p[0] + t * c.v + 9e3) % 18e3 + 18e3) % 18e3 - 9e3;
-              meshes.push({ mesh: c.mesh, model: M4.model([x, c.p[1], c.p[2]], { scale: c.s, yaw: c.yaw }), reflect: false, k: [0.3, 0.5, 0, 1], tint: [1.04, 1.06, 1.12, 0] });
-            }
-          }
-          if (this.A.gulls) {
-            for (let i = 0; i < 4; i++) {
-              const R8 = 120 + i * 46, w = 0.16 + i * 0.03, a = t * w * (i % 2 ? -1 : 1) + i * 1.7;
-              const c = [lerp(-140, 160, i * 0.37 % 1), 62 + i * 18, -330 - i * 120];
-              const p = [c[0] + Math.cos(a) * R8, c[1] + Math.sin(t * 0.6 + i) * 6, c[2] + Math.sin(a) * R8 * 0.45];
-              const vx2 = -Math.sin(a) * (i % 2 ? -1 : 1), vz = Math.cos(a) * 0.45 * (i % 2 ? -1 : 1);
-              const beat = Math.sin(t * 0.7 + i * 2.1) > 0.55;
-              const ph = beat ? [0, 1, 2, 1][Math.floor(t * 9 + i) % 4] : 1;
-              meshes.push({ mesh: this.A.gulls[ph], model: M4.model(p, { yaw: Math.atan2(-vz, vx2), roll: Math.cos(a) * 0.25 * (i % 2 ? -1 : 1) }), reflect: true, k: [1, 1, 0, 1] });
-            }
-          }
-          const B2 = this.A.boat;
-          const boatM = B2 ? this.boatMatrix(t) : null;
-          if (B2) meshes.push({ mesh: B2.mesh, model: boatM, reflect: true, k: [1, 1, 0, 1] });
-          this.atlasBegin();
-          this.drawAngler(t, boatM);
-          this.drawGrouper(bbs, t);
-          this.drawJumps(bbs, parts, t);
-          const bp = this.bobberPos(t);
-          if (this.A.bobber) meshes.push({ mesh: this.A.bobber, model: M4.model(bp, { roll: Math.sin(t * 2) * 0.2, scale: clamp(Math.hypot(bp[0], bp[2]) / 70, 0.35, 1.9) }), reflect: true, k: [1.2, 1, 0, 1] });
-          if (this.rodTip) {
-            const a = this.rodTip, pts = [];
-            const c = (t % CAST.period + CAST.period) % CAST.period;
-            const flying = c > CAST.cast + 0.3 && c < CAST.land;
-            const sag = flying ? 1 : c > CAST.reel && c < CAST.cast ? 1.5 : 5;
-            for (let i = 0; i <= 20; i++) {
-              const k = i / 20;
-              const p = mix33(a, bp, k);
-              p[1] -= Math.sin(k * Math.PI) * sag * (1 - k * 0.3);
-              pts.push(...p);
-            }
-            lines.push({ pts: new Float32Array(pts), color: [1, 1, 1, 1] });
-          }
-          for (const s of this.splashTimes(t)) this.splashParts(parts, this.bobberRest(s), t - s, 0.7, s);
-          for (let i = 0; i < 26; i++) {
-            const h1 = hash2(i, 1, 9), h2 = hash2(i, 2, 9);
-            const per = 2.2 + h1 * 2.5, ph = (t / per + h2) % 1;
-            if (ph > 0.35) continue;
-            const k = Math.sin(ph / 0.35 * Math.PI);
-            const cyc = Math.floor(t / per + h2);
-            const x = lerp(-520, 120, hash2(i, cyc, 3)), z = lerp(-900, -160, hash2(cyc, i, 4));
-            parts.push({ x, y: 0.6, z, size: 2.2 + h1 * 2.5, r: 1.5, g: 1.5, b: 1.3, a: k * 0.9, kind: 2, spin: 0 });
-          }
-          E.atlas(this.atlasC, this.atlasUsed);
-          const post = this.postFx(t, cam, o);
-          E.render({
-            cam,
-            time: t,
-            under: false,
-            sunDir: this.cfg.sun,
-            lightDir: LIGHT2,
-            sunCol: SUN_COL,
-            ...this.seaColours(),
-            haze: 26e-6,
-            waterDens: 52e-4,
-            caustics: 1,
-            spriteExp: 1.06,
-            arcs: [0, 0, 0, 0],
-            water: true,
-            ripple: null,
-            meshes,
-            glass: glass2,
-            billboards: bbs,
-            particles: parts,
-            lines,
-            post
-          });
-          ctx3.drawImage(E.canvas, 0, 0);
-          this.blitAngler(ctx3);
-          return true;
-        }
-        bobberRest(t) {
-          const sw = this.swell(this.cfg.bobber[0], this.cfg.bobber[2], t);
-          return [this.cfg.bobber[0] + sw.dx * 0.4, 0, this.cfg.bobber[2] + sw.dz * 0.4];
-        }
-        // deterministic splash: droplets thrown up + a little mist, age a (s), power k
-        splashParts(out, p, a, k, seed) {
-          if (a < 0 || a > 1.6) return;
-          const n2 = Math.round(10 + 14 * k);
-          for (let i = 0; i < n2; i++) {
-            const h1 = hash2(i, Math.floor(seed * 10), 21), h2 = hash2(i, 7, Math.floor(seed * 10)), h311 = hash2(i, 3, 5);
-            const ang = h1 * TAU, sp = (6 + h2 * 14) * k, up = (14 + h311 * 22) * Math.sqrt(k);
-            const life = 0.7 + h311 * 0.7;
-            if (a > life) continue;
-            const y = up * a - 30 * a * a;
-            if (y < -0.5 && a > 0.1) continue;
-            out.push({ x: p[0] + Math.cos(ang) * (1.5 * k + sp * a), y: 0.4 + y, z: p[2] + Math.sin(ang) * (1.5 * k + sp * a * 0.7), size: (0.35 + h2 * 0.8) * Math.sqrt(k + 0.3), r: 0.85, g: 1.05, b: 1.15, a: clamp012((life - a) / 0.3), kind: 0, spin: 0 });
-          }
-          if (a < 0.9) for (let i = 0; i < 4; i++) {
-            const h = hash2(i, 11, Math.floor(seed * 10));
-            out.push({ x: p[0] + (h - 0.5) * 4 * k, y: 1 + a * 4, z: p[2] + (hash2(i, 12, 3) - 0.5) * 3, size: (2.5 + h * 2.5) * k * (1 + a * 0.6), r: 1, g: 1, b: 1, a: 0.45 * (1 - a / 0.9), kind: 3, spin: 0 });
-          }
-        }
-        // The angler is composited in 2D over the GL frame (the nearest thing to the camera), so the bubble helmet stays truly
-        // translucent (the billboard pass would cut its glass away). drawAngler() poses it and finds the rod tip in the world
-        // (the line starts there); blitAngler() draws it after the 3D frame.
-        drawAngler(t, boatM) {
-          const E = this.E, B2 = this.A.boat;
-          this.anglerDraw = null;
-          if (!B2 || !boatM) return;
-          const st = B2.stand;
-          const sp = [boatM[12] + boatM[0] * st[0] + boatM[4] * st[1] + boatM[8] * st[2], boatM[13] + boatM[1] * st[0] + boatM[5] * st[1] + boatM[9] * st[2], boatM[14] + boatM[2] * st[0] + boatM[6] * st[1] + boatM[10] * st[2]];
-          const pr = E.project(sp);
-          if (!pr) return;
-          const s = this.anglerLevel();
-          const cw = Math.ceil(120 * s), ch = Math.ceil(110 * s);
-          const L4 = this.anglerLayer || (this.anglerLayer = ctxOf(makeCanvas(cw, ch)));
-          if (L4.canvas.width !== cw || L4.canvas.height !== ch) {
-            L4.canvas.width = cw;
-            L4.canvas.height = ch;
-            L4.imageSmoothingEnabled = false;
-          }
-          L4.setTransform(1, 0, 0, 1, 0, 0);
-          L4.clearRect(0, 0, cw, ch);
-          const { pose: pose3, pt } = this.anglerPose(t);
-          const cx = Math.round(cw * 0.5), fy = ch - Math.round(6 * s);
-          let A2 = null;
-          try {
-            A2 = drawCharacter(L4, cx, fy, { pose: pose3, t: pt, yaw: this.cfg.yaw, scale: s, look: this.look, shadow: false, id: "menu", hideBackFace: true });
-          } catch (e) {
-            A2 = null;
-          }
-          const ppu = E.ppu(pr[2]);
-          const r = ppu / 3.2 / s;
-          this.anglerDraw = { x: pr[0] - cx * r, y: pr[1] - fy * r, w: cw * r, h: ch * r, r };
-          const toW = (q) => add33(sp, add33(scl32(E.right, (q[0] - cx) / (3.2 * s)), scl32(E.upv, (fy - q[1]) / (3.2 * s))));
-          this.anglerAt = { pos: sp, top: A2?.head ? toW(A2.head) : add33(sp, [0, 20, 0]) };
-          if (A2?.rodTip) this.rodTip = toW(A2.rodTip);
-        }
-        blitAngler(ctx3) {
-          const D2 = this.anglerDraw;
-          if (!D2 || !this.anglerLayer) return;
-          const crisp2 = Math.abs(D2.r - 1) < 0.04;
-          const prev = ctx3.imageSmoothingEnabled;
-          ctx3.imageSmoothingEnabled = !crisp2;
-          if (crisp2) ctx3.drawImage(this.anglerLayer.canvas, Math.round(D2.x), Math.round(D2.y));
-          else ctx3.drawImage(this.anglerLayer.canvas, D2.x, D2.y, D2.w, D2.h);
-          ctx3.imageSmoothingEnabled = prev;
-        }
-        drawGrouper(bbs, t) {
-          const E = this.E;
-          const sw = this.swell(this.cfg.grouper[0], this.cfg.grouper[2], t);
-          const cp = [this.cfg.grouper[0] + Math.sin(t * 0.4) * 2, this.cfg.grouper[1] + sw.h * 0.8 + Math.sin(t * 1.3) * 0.5, this.cfg.grouper[2] + Math.cos(t * 0.33) * 1.5];
-          const pr = E.project(cp);
-          if (!pr) return;
-          const tgt = clamp(Math.round(E.ppu(pr[2]) * GROUPER_WU / 4) * 4, 12, 96);
-          const size = 64, sk = tgt / size, k = tgt / GROUPER_WU;
-          const cell = this.atlasCell(3.1 * tgt, 3.4 * tgt);
-          if (!cell) return;
-          const c = t % 19;
-          const anim = c > 9 && c < 11.2 ? "wave" : c > 15 && c < 17 ? "look" : "idle";
-          const cx = cell.x + cell.w / 2, by = cell.y + cell.h - 2;
-          try {
-            drawGrouper(this.atlasG, { x: cx, y: by, base: "bottom", t, size, k: sk, anim, mood: "happy", talk: 0, facing: 1, ride: 0, id: "menu", hover: false });
-          } catch (e) {
-          }
-          bbs.push({ pos: cp, w: cell.w / k, h: cell.h / k, ax: 0.5, ay: 2 / cell.h + 0.05, uv: this.uvOf(cell), reflect: false, wet: 0.4 });
-        }
-        // fish leaping out of the sea (sprite billboards seen from the camera's side) with splash droplets in and out
-        drawJumps(bbs, parts, t) {
-          if (!this.fish?.length) return;
-          const k0 = Math.max(0, Math.floor((t - 3.2 - 2.2) / 5.6));
-          for (let k = Math.max(0, k0 - 1); k <= k0 + 1; k++) {
-            const J2 = this.jumpAt(k);
-            const a = t - J2.t0;
-            if (a < -0.1 || a > J2.dur + 1.6) continue;
-            this.splashParts(parts, J2.p0, a, 1, J2.t0);
-            this.splashParts(parts, J2.p1, a - J2.dur, 0.85, J2.t0 + 0.5);
-            if (a < 0 || a > J2.dur || !J2.f) continue;
-            const u = a / J2.dur;
-            const p = mix33(J2.p0, J2.p1, u);
-            p[1] = 4 * J2.top * u * (1 - u) - 2;
-            const dir = norm34([J2.p1[0] - J2.p0[0], 4 * J2.top * (1 - 2 * u) / J2.dur * 0.25, J2.p1[2] - J2.p0[2]]);
-            this.fishBillboard(bbs, J2.f, p, dir, { phase: t * 3, speed: 1 });
-          }
-        }
-        fishBillboard(out, f, p, dir, o = {}) {
-          const E = this.E;
-          const pr = E.project(p);
-          if (!pr) return null;
-          const ppu = E.ppu(pr[2]);
-          const lenPx = f.len * ppu;
-          if (lenPx < 3 || pr[0] < -lenPx * 2 || pr[0] > this.W + lenPx * 2 || pr[1] < -lenPx * 2 || pr[1] > this.H + lenPx * 2) return null;
-          const S15 = this.quantS(Math.min(lenPx, 520) / f.gw);
-          const spx = f.gw * S15;
-          const cell = this.atlasCell(spx * 1.7 + 10, spx * 1.25 + 10);
-          if (!cell) return null;
-          const r = dot33(dir, E.right), u = dot33(dir, E.upv), tw = -dot33(dir, E.fwd);
-          const deg = Math.atan2(tw, r) / DEG12, ab = Math.abs(deg);
-          const Yc = ab <= 90 ? ab : 180 - ab;
-          const st = {
-            x: cell.x + cell.w / 2,
-            y: cell.y + cell.h / 2,
-            scale: S15,
-            turn: Math.cos(ab * DEG12),
-            heading: deg < 0 ? 2 * Yc : 0,
-            yawBase: 0,
-            angle: clamp(-Math.atan2(u, Math.hypot(r, tw)), -0.7, 0.7) * (deg < -90 || deg > 90 ? -1 : 1),
-            swimPhase: o.phase ?? 0,
-            tailPhase: o.phase ?? 0,
-            speed01: o.speed ?? 0.5,
-            time: o.phase ?? 0,
-            emotion: "happy",
-            pri: 3,
-            noCull: true
-          };
-          try {
-            drawFishRig(this.atlasG, f.c, st);
-          } catch (e) {
-            return null;
-          }
-          const k = spx / f.len;
-          out.push({ pos: p, w: cell.w / k, h: cell.h / k, uv: this.uvOf(cell), alpha: 1, reflect: true, wet: 1 });
-          return p;
-        }
-        postFx(t, cam, o) {
-          const E = this.E;
-          const P7 = { bloom: 0.3, chroma: 0.2, vignette: 0.38, exposure: 1 * (o.exposure ?? 1), saturation: 1.22, grain: 0.16, threshold: 1.45, rays: 0 };
-          const flares = [];
-          const sunP = E.project(add33(cam.eye, scl32(this.cfg.sun, 3e4)));
-          if (sunP) {
-            const sx2 = sunP[0] / this.W, sy2 = sunP[1] / this.H;
-            const edge = Math.min(sx2, 1 - sx2, sy2, 1 - sy2);
-            const inside = clamp012((edge + 0.08) / 0.2);
-            if (inside > 0) flares.push([sx2, 1 - sy2, 0.4 * inside, 1]);
-          }
-          P7.flares = flares;
-          P7.dof = [2600, 5200, 0.35, 0];
-          const sk = o.swoop || 0;
-          if (sk > 0) {
-            P7.zoomBlur = Math.sin(sk * Math.PI) * 0.35;
-            P7.chroma += Math.sin(sk * Math.PI) * 0.4;
-          }
-          if (o.flash) P7.flash = [1, 1, 1, o.flash];
-          return P7;
-        }
-        // screen anchors of the angler (for UI layout / key art)
-        angler() {
-          if (!this.E || !this.anglerAt) return null;
-          const a = this.E.project(this.anglerAt.pos), b = this.E.project(this.anglerAt.top);
-          return a && b ? { x: a[0], y: a[1], head: [b[0], b[1]] } : null;
-        }
-        // ---------------------------------------------------------------------------------- no WebGL2
-        drawFlat(ctx3, t) {
-          const { W: W11, H: H8 } = this;
-          const g = ctx3.createLinearGradient(0, 0, 0, H8);
-          g.addColorStop(0, "#1a6ee0");
-          g.addColorStop(0.5, "#a6e2ff");
-          g.addColorStop(0.52, "#3ab4f8");
-          g.addColorStop(1, "#0a5cc8");
-          ctx3.fillStyle = g;
-          ctx3.fillRect(0, 0, W11, H8);
-          ctx3.fillStyle = "#3cbf48";
-          ctx3.beginPath();
-          ctx3.ellipse(W11 * 0.72, H8 * 0.52, W11 * 0.2, H8 * 0.06, 0, Math.PI, 0);
-          ctx3.fill();
-          for (let i = 0; i < 40; i++) {
-            const x = (hash2(i, 1, 3) * W11 + t * 8) % W11, y = H8 * (0.53 + hash2(i, 2, 3) * 0.45);
-            if (Math.sin(t * 3 + i) > 0.6) {
-              ctx3.fillStyle = "#ffffff";
-              ctx3.fillRect(Math.round(x), Math.round(y), 2, 1);
-            }
-          }
-          try {
-            drawCharacter(ctx3, W11 * 0.5, H8 * 0.86, { pose: this.anglerPose(t).pose, t, yaw: this.cfg.yaw, scale: this.anglerLevel(), look: this.look, id: "menuflat" });
-          } catch (e) {
-          }
-        }
-        dispose() {
-          try {
-            this.E?.dispose();
-          } catch (e) {
-          }
-          this.E = null;
         }
       };
     }
@@ -136886,7 +137179,7 @@ ${hearts} ${status}
   });
   function makeGame3(params2) {
     const st = defaultState();
-    const pre = PRESETS2[params2.get("state") || "mid"] || PRESETS2.mid;
+    const pre = PRESETS3[params2.get("state") || "mid"] || PRESETS3.mid;
     st.unlockedBiomes = [...pre.biomes];
     for (const s of pre.skills) st.skills[s] = true;
     st.biome = params2.get("biome") || "oscean";
@@ -137032,7 +137325,7 @@ ${hearts} ${status}
     };
     requestAnimationFrame(frame2);
   }
-  var W6, H3, PRESETS2;
+  var W6, H3, PRESETS3;
   var init_mapview = __esm({
     "src/dev/mapview.js"() {
       init_canvas();
@@ -137048,7 +137341,7 @@ ${hearts} ${status}
       init_mappanel();
       W6 = 960;
       H3 = 540;
-      PRESETS2 = {
+      PRESETS3 = {
         fresh: { biomes: ["oscean"], skills: ["hook1"] },
         mid: { biomes: ["oscean", "shallows", "junkyard", "fjord"], skills: ["hook1", "hook2", "hook3", "hook5", "exp1", "exp7"] },
         all: { biomes: ["oscean", "shallows", "junkyard", "abyss", "fjord", "volcano", "metropolis"], skills: ["hook1", "hook2", "hook3", "hook5", "hook7", "exp1", "exp3", "exp5"] }
@@ -140065,6 +140358,7 @@ ${hearts} ${status}
     "./dev/icons3d.js": () => Promise.resolve().then(() => (init_icons3d3(), icons3d_exports)),
     "./dev/intro.js": () => Promise.resolve().then(() => (init_intro(), intro_exports)),
     "./dev/keyart.js": () => Promise.resolve().then(() => (init_keyart(), keyart_exports)),
+    "./dev/keyartcine.js": () => Promise.resolve().then(() => (init_keyartcine(), keyartcine_exports)),
     "./dev/lab.js": () => Promise.resolve().then(() => (init_lab2(), lab_exports2)),
     "./dev/labart.js": () => Promise.resolve().then(() => (init_labart2(), labart_exports)),
     "./dev/labgame.js": () => Promise.resolve().then(() => (init_labgame(), labgame_exports)),

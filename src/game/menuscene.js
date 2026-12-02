@@ -1,6 +1,7 @@
-// [menu35] The title menu's cinematic 3D scene: a shot from BEHIND the angler, over the shoulder and over the stern of
-// their boat, looking out across the glossy (OS)cean to the green turbine hills on the horizon. The bubble person (their
-// wardrobe look, rod and bubble helmet with its sprout) stands on the boat with the line out to the bobber; the boat
+// [menu35] The title menu's cinematic 3D scene: a shot from directly BEHIND the angler standing on the deck of their
+// boat, looking out across the glossy (OS)cean to the green turbine hills on the horizon. The bubble person (their
+// wardrobe look, see-through bubble helmet with its sprout) is seen from the back, both hands on the rod, the rod up and
+// out toward the horizon and the line dropping to the bobber far ahead (back-view poses menuwait / menureel / menucast); the boat
 // rocks on the shared swell, Bubbles the toy grouper bobs in the water beside it, gulls glide, voxel clouds drift,
 // fish leap now and then (splash droplets), the water glitters, and the camera drifts and pushes in slowly. Every
 // 15 s the angler reels the bobber in and casts again. Rendered with the intro's WebGL2 voxel engine (src/gfx/voxgl.js)
@@ -11,7 +12,8 @@
 //   S.build(budgetMs) -> progress 0..1 (call every frame until S.ready; spends about budgetMs on assets)
 //   S.render(ctx, t, o)  draws the frame for scene time t (seconds; everything is a function of t, so key art can ask
 //                        for any moment) onto ctx at (0, 0, W, H). o: {swoop: 0..1, swoopKind: 'side' | 'sky',
-//                        drift: 1, exposure, push (0..1 extra push-in)}
+//                        drift: 1, exposure, push (0..1 extra push-in), loop (seconds: a seamless loop of that length for
+//                        GIFs; t in [0, loop)), shaderTime, waterSpeed (the water shader's clock rate, 1)}
 //   S.resize(W, H), S.dispose(), S.angler(t) -> screen anchors of the angler {head, x, y} (UI layout / key art)
 // Without WebGL2 render() paints a flat Aero backdrop (sky, sea, sun glitter) with the 2D character.
 
@@ -120,7 +122,7 @@ export class MenuScene {
     this.ready = false;
     this.bootT = 0;
     this.rng = new RNG(35);
-    // shot config (dev pages / key art may override: o.dev = {yaw, rest, bobber, sun, grouper})
+    // shot config (dev pages / key art may override: o.dev = {yaw, rest, bobber, sun, grouper, leap: [p0, p1, top]})
     const D = o.dev || {};
     this.cfg = { yaw: D.yaw ?? SPRITE_YAW, rest: D.rest || CAM_REST, bobber: D.bobber || BOBBER, sun: D.sun ? norm3(D.sun) : MENU_SUN, grouper: D.grouper || GROUPER_AT, leap: D.leap || [[-58, -1, -235], [-20, -1, -228], 19] };
     this.resize(o.W || 960, o.H || 540);
@@ -438,7 +440,7 @@ export class MenuScene {
       for (const tb of P.turbines) {
         meshes.push({ mesh: P.tower, model: M4.model(tb.p, { scale: tb.s, yaw: tb.yaw }), reflect: true });
         const hub = add3(tb.p, [Math.sin(tb.yaw) * 14 * tb.s, 63 * 3.2 * tb.s, Math.cos(tb.yaw) * 14 * tb.s]);
-        meshes.push({ mesh: P.rotor, model: M4.model(hub, { scale: tb.s, yaw: tb.yaw, roll: t * (this.L ? (TAU * 2) / (3 * this.L) : 1.4) + tb.ph }), reflect: true });
+        meshes.push({ mesh: P.rotor, model: M4.model(hub, { scale: tb.s, yaw: tb.yaw, roll: t * (this.L ? TAU / this.L : 1.4) + tb.ph }), reflect: true });
       }
       if (P.city) {
         meshes.push({ mesh: P.city, model: M4.model(P.cityAt), reflect: true, k: [1.2, 1.4, 0.25, 1] });
@@ -476,7 +478,7 @@ export class MenuScene {
     this.drawJumps(bbs, parts, t);
     // the bobber and the line
     const bp = this.bobberPos(t);
-    if (this.A.bobber) meshes.push({ mesh: this.A.bobber, model: M4.model(bp, { roll: Math.sin(t * 2) * 0.2, scale: clamp(Math.hypot(bp[0], bp[2]) / 70, 0.35, 1.9) }), reflect: true, k: [1.2, 1, 0, 1] });
+    if (this.A.bobber) meshes.push({ mesh: this.A.bobber, model: M4.model(bp, { roll: Math.sin(t * this.wq(2)) * 0.2, scale: clamp(Math.hypot(bp[0], bp[2]) / 70, 0.35, 1.9) }), reflect: true, k: [1.2, 1, 0, 1] });
     if (this.rodTip) {
       const a = this.rodTip, pts = [];
       const c = this.L ? 0 : ((t % CAST.period) + CAST.period) % CAST.period;
@@ -502,7 +504,7 @@ export class MenuScene {
     E.atlas(this.atlasC, this.atlasUsed);
     const post = this.postFx(t, cam, o);
     const scene = {
-      cam, time: o.shaderTime ?? t, under: false, sunDir: this.cfg.sun, lightDir: LIGHT, sunCol: SUN_COL,
+      cam, time: (o.shaderTime ?? t) * (o.waterSpeed ?? 1), under: false, sunDir: this.cfg.sun, lightDir: LIGHT, sunCol: SUN_COL,
       ...this.seaColours(),
       haze: 0.000026, waterDens: 0.0052, caustics: 1.0, spriteExp: 1.06,
       arcs: [0, 0, 0, 0], water: true, ripple: null,
@@ -513,7 +515,7 @@ export class MenuScene {
     if (this.L) {
       // the water shader's own clock is not periodic: cross-fade with the same frame one loop earlier (every object
       // is identical in both, only the waves / glitter / grain differ)
-      scene.time = (o.shaderTime ?? t) - this.L;
+      scene.time = ((o.shaderTime ?? t) - this.L) * (o.waterSpeed ?? 1);
       E.render(scene);
       const ga = ctx.globalAlpha;
       ctx.globalAlpha = ga * (t / this.L);
@@ -675,6 +677,7 @@ export class MenuScene {
       if (inside > 0) flares.push([sx, 1 - sy, 0.4 * inside, 1.0]);
     }
     P.flares = flares;
+    if (this.L) P.grain = 0; // loops (GIFs): no per-frame film grain
     // soft depth of field: the far horizon a touch soft, the boat sharp
     P.dof = [2600, 5200, 0.35, 0];
     const sk = o.swoop || 0;

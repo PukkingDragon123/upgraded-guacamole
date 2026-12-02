@@ -1212,8 +1212,12 @@ export function pixelChip(ctx, x, y, w, h, o = {}) {
 // [round35] a ROUNDED pixel path: the rows of a rounded rect (cornerInsets) traced as a staircase polygon, so fills and
 // clips land on whole pixels; works at half-pixel offsets too (x + 0.5 / w - 1 for crisp 1 px strokes)
 export function pixelRectPath(ctx, x, y, w, h, r) {
-  const W = Math.round(w), H = Math.round(h);
   ctx.beginPath();
+  pixelRectSubpath(ctx, x, y, w, h, r);
+}
+// the same rounded staircase appended to the CURRENT path (no beginPath): rounded holes for evenodd fills
+export function pixelRectSubpath(ctx, x, y, w, h, r) {
+  const W = Math.round(w), H = Math.round(h);
   if (W < 2 || H < 2) { ctx.rect(x, y, w, h); return; }
   const rows = roundInsets(W, H, r);
   // the right side going down, then the left side going up

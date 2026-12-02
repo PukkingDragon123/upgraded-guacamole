@@ -43,7 +43,7 @@ export function run(params) {
   const S = createMenuScene({ W, H, look, boat: { tier: Number(params.get('tier') || 0) }, hq: true, dev });
   const tFix = params.has('t') ? Number(params.get('t')) : null;
   const scale = Number(params.get('scale') || 10.5) * (H / 540);
-  window.__ms = { ready: false, progress: 0 };
+  window.__ms = { ready: false, progress: 0 }; window.__msScene = S;
   let t0 = null, titleOk = params.get('title') === '0';
   const frame = (now) => {
     requestAnimationFrame(frame);

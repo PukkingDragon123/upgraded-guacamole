@@ -884,8 +884,8 @@ export class Gear {
   drawPlaque(ctx, cx, cy, text) {
     const tw = Math.ceil(measureText(text, 'small')), th = Math.ceil(lineHeight('small'));
     const w = tw + 18, h = th + 7, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
-    pxFrame(ctx, x, y, w, h, { u: 1, step: 2, fill: PXPAL.navy, rim: PXPAL.rim }); // [fishui30] the shared pixel kit frame
-    for (const bx of [x + 4, x + w - 6]) { ctx.fillStyle = '#dcebf5'; ctx.fillRect(bx, y + Math.floor(h / 2) - 1, 2, 2); ctx.fillStyle = '#6a879f'; ctx.fillRect(bx + 1, y + Math.floor(h / 2), 1, 1); }
+    pxFrame(ctx, x, y, w, h, { u: 1, step: 3, fill: PXPAL.navy, rim: PXPAL.rim }); // [round35] a capsule plaque
+    for (const bx of [x + 6, x + w - 8]) { ctx.fillStyle = '#dcebf5'; ctx.fillRect(bx, y + Math.floor(h / 2) - 1, 2, 2); ctx.fillStyle = '#6a879f'; ctx.fillRect(bx + 1, y + Math.floor(h / 2), 1, 1); }
     drawText(ctx, text, cx, y + 4, { font: 'small', align: 'center', color: '#e8fbff', shadow: '#081c2c' });
   }
 

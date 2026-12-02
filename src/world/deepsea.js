@@ -1103,7 +1103,7 @@ export class DeepSea {
     this.drawSnow(ctx, v, 0.55, 44, 2, 0.7);
     // the last sunlight: slanted shafts fading through the twilight
     const tz = L.zones.find((q) => q.id === 'twilight' && q.deep);
-    if (tz && v.y0 < tz.y1) {
+    if (false && tz && v.y0 < tz.y1) { // [round35] art rule: no light shafts (the marine snow carries the twilight)
       ctx.globalCompositeOperation = 'lighter';
       const len = tz.y1 - H;
       for (let i = 0; i < 7; i++) {

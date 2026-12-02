@@ -1207,8 +1207,15 @@ export class Tutorial {
     ctx.fillStyle = rgba('#06223e', 0.3 * this.softK);
     ctx.beginPath();
     ctx.rect(0, 0, W, H);
-    for (const r of tg?.hl || []) { const m = 6; ctx.rect(r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m); } // holes
+    // [round35] ROUNDED holes (a clear bubble-glass window over the part being explained, not a square slab)
+    const holes = (tg?.hl || []).map((r) => { const m = 6; return { x: Math.round(r.x - m), y: Math.round(r.y - m), w: Math.round(r.w + 2 * m), h: Math.round(r.h + 2 * m) }; });
+    for (const q of holes) AE.pixelRectSubpath(ctx, q.x, q.y, q.w, q.h, 12);
     ctx.fill('evenodd');
+    // a glass rim: a dark outer ring and a light inner rim hugging the rounded window
+    for (const q of holes) {
+      AE.pixelHalo(ctx, q.x, q.y, q.w, q.h, 12, '#06223e', 0.35 * this.softK);
+      AE.pixelHalo(ctx, q.x + 1, q.y + 1, q.w - 2, q.h - 2, 11, '#ffffff', 0.4 * this.softK);
+    }
     ctx.restore();
   }
 

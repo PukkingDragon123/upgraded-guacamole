@@ -217,8 +217,8 @@ with a minigame.
 
 ## What's inside
 
-- **The title menu** greets you on every launch: a cinematic shot from behind your bubble person, rod out over the
-  water on their boat, looking across the (OS)cean to the turbine hills (Bubbles bobbing alongside, gulls, leaping
+- **The title menu** greets you on every launch: a cinematic shot from directly behind your bubble person standing on
+  their boat, rod up and out toward the horizon and the line out to the bobber, looking across the (OS)cean to the turbine hills (Bubbles bobbing alongside, gulls, leaping
   fish, glittering water), under the title **FISHTOP spelled with fish**: a clownfish F, seahorse I, an eel's S, koi H,
   tang T, a ring of pufferfish for the O and a parrotfish P that swim in, settle and now and then break formation.
   Continue / New Game / Settings / Credits with mouse or keys; the camera swoops into the game (or the opening).
