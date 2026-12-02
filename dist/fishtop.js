@@ -137407,6 +137407,7 @@ ${hearts} ${status}
     const tFix = params2.has("t") ? Number(params2.get("t")) : null;
     const scale = Number(params2.get("scale") || 10.5) * (H8 / 540);
     window.__ms = { ready: false, progress: 0 };
+    window.__msScene = S15;
     let t02 = null, titleOk = params2.get("title") === "0";
     const frame2 = (now11) => {
       requestAnimationFrame(frame2);
